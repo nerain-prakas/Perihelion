@@ -189,6 +189,8 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. They use a **synthetic mock recorder**. A Testnet simulation of the current fixed-XLM-SAC core with a 20-tick SMA window estimated 19,798,919 instructions. A compiled-Wasm test of that core with a mock token measured 18,395,291 instructions and 1,395,159 bytes of memory; it does not measure the real SAC's memory. These samples do not prove a worst case across every valid strategy; do not treat them as final resource bounds.
 
+The optimized core Wasm measured 23,225 bytes. A simulated missing-claim lookup used 578,234 instructions. An older replay-only synthetic probe gave finite-difference estimates of about 34,573 instructions per step without rules and 550,592 per added rule over 24 steps; these are not upper bounds for the current money path. G2's requested pass rule is at most 50% of both the transaction instruction and memory limits; it has not passed because real-SAC memory under the current Wasm has not been measured.
+
 The interpreter lives in one `no_std` Rust crate (`perihelion-engine`) compiled into both the contract and the backend, so off-chain testing and on-chain judging **cannot diverge**.
 
 **Inputs:** a strategy, a warm-up window (the last 20 real recorded ticks), and an attacker path `step_bps[0..L-1]`.
