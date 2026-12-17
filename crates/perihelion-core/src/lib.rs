@@ -4,8 +4,11 @@ extern crate alloc;
 use alloc::{boxed::Box, vec::Vec as RustVec};
 use perihelion_engine as engine;
 use soroban_sdk::{
-    contract, contractclient, contractevent, contractimpl, contracttype, token, Address, Env, Vec,
+    contract, contractclient, contractevent, contractimpl, contracttype, token, Address, Bytes,
+    Env, Vec,
 };
+
+const TESTNET_NATIVE_SAC: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
 #[contracttype]
 #[derive(Clone)]
@@ -193,6 +196,18 @@ pub struct PerihelionCore;
 #[contractimpl]
 impl PerihelionCore {
     pub fn __constructor(env: Env, recorder: Address, token: Address, treasury: Address) {
+        let network = env.crypto().sha256(&Bytes::from_slice(
+            &env,
+            b"Test SDF Network ; September 2015",
+        ));
+        assert!(
+            env.ledger().network_id().to_array() == network.to_array(),
+            "Testnet only"
+        );
+        assert!(
+            token == Address::from_str(&env, TESTNET_NATIVE_SAC),
+            "unsupported stake token"
+        );
         env.storage().instance().set(&Key::Recorder, &recorder);
         env.storage().instance().set(&Key::Token, &token);
         env.storage().instance().set(&Key::Treasury, &treasury);
@@ -368,17 +383,43 @@ mod tests {
             out
         }
     }
+    // Test double only: production uses the Testnet native XLM SAC.
+    #[contract]
+    struct MockToken;
+    #[contractimpl]
+    impl MockToken {
+        pub fn mint(env: Env, to: Address, amount: i128) {
+            let balance: i128 = env.storage().persistent().get(&to).unwrap_or(0);
+            env.storage().persistent().set(&to, &(balance + amount));
+        }
+        pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
+            from.require_auth();
+            let a: i128 = env.storage().persistent().get(&from).unwrap_or(0);
+            let b: i128 = env.storage().persistent().get(&to).unwrap_or(0);
+            assert!(amount >= 0 && a >= amount);
+            env.storage().persistent().set(&from, &(a - amount));
+            env.storage().persistent().set(&to, &(b + amount));
+        }
+        pub fn balance(env: Env, id: Address) -> i128 {
+            env.storage().persistent().get(&id).unwrap_or(0)
+        }
+    }
     fn exercise(wasm: bool, self_refute: bool, expiry: bool, stress_window: u32, kind: u32) {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_timestamp(1143);
+        let network = env.crypto().sha256(&Bytes::from_slice(
+            &env,
+            b"Test SDF Network ; September 2015",
+        ));
+        env.ledger().set_network_id(network.to_array());
         let recorder = env.register(MockRecorder, ());
-        let admin = Address::generate(&env);
         let author = Address::generate(&env);
         let attacker = Address::generate(&env);
         let treasury = Address::generate(&env);
-        let token = env.register_stellar_asset_contract_v2(admin).address();
-        token::StellarAssetClient::new(&env, &token).mint(&author, &1000);
+        let token = Address::from_str(&env, TESTNET_NATIVE_SAC);
+        env.register_at(&token, MockToken, ());
+        MockTokenClient::new(&env, &token).mint(&author, &1000);
         let core = if wasm {
             let bytes = std::fs::read(concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -545,5 +586,26 @@ mod tests {
                 exercise(true, false, false, window, kind);
             }
         }
+    }
+    #[test]
+    fn constructor_rejects_wrong_network_and_token() {
+        let env = Env::default();
+        let recorder = Address::generate(&env);
+        let treasury = Address::generate(&env);
+        let token = Address::from_str(&env, TESTNET_NATIVE_SAC);
+        let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            env.register(PerihelionCore, (&recorder, &token, &treasury))
+        }));
+        assert!(failed.is_err());
+        let network = env.crypto().sha256(&Bytes::from_slice(
+            &env,
+            b"Test SDF Network ; September 2015",
+        ));
+        env.ledger().set_network_id(network.to_array());
+        let wrong_token = Address::generate(&env);
+        let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            env.register(PerihelionCore, (&recorder, &wrong_token, &treasury))
+        }));
+        assert!(failed.is_err());
     }
 }

@@ -187,7 +187,7 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 > Implementation status: the shared crate is an incomplete prototype. Its integer share scale, transaction fee handling, warm-up normalization, and rounding need further validation against the full specification before they can judge claims. No on-chain/off-chain equivalence has been established.
 
-The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. Both use a **synthetic mock recorder**. In compiled-Wasm tests, SMA windows of 1 and 20 cost 10,821,571 and 18,603,971 instructions respectively, and each used 1,425,321 bytes of memory. Testnet simulations of the corresponding stored claims estimated 11,664,205 and 19,757,901 instructions. These samples do not prove a worst case across every valid strategy or arbitrary token contract; do not treat them as final resource bounds.
+The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. They use a **synthetic mock recorder**. A Testnet simulation of the current fixed-XLM-SAC core with a 20-tick SMA window estimated 19,798,919 instructions. A compiled-Wasm test of that core with a mock token measured 18,395,291 instructions and 1,395,159 bytes of memory; it does not measure the real SAC's memory. These samples do not prove a worst case across every valid strategy; do not treat them as final resource bounds.
 
 The interpreter lives in one `no_std` Rust crate (`perihelion-engine`) compiled into both the contract and the backend, so off-chain testing and on-chain judging **cannot diverge**.
 
@@ -224,6 +224,8 @@ For example, `k=3, L=48, limit=400 bps` gives `36`. It is a heuristic for compar
 ## 8. Claim parameters and defaults
 
 > The prototype currently rejects paths longer than 24 steps, more than 4 rules, or more than 4 comparisons per rule (condition depth at most 3). These remain provisional: G2 has not passed and safe final caps are not established. The table describes the intended design; see [docs/STATUS.md](docs/STATUS.md) for measurement limitations.
+
+The current core source only accepts Stellar Testnet and its native XLM SAC (`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`). Test-USDC staking remains a planned design, not implemented behavior.
 
 | Parameter | Default | Bounds | Notes |
 |---|---|---|---|
