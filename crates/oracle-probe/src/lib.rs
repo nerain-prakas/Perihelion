@@ -1,8 +1,14 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contractclient, contractimpl, contracttype, Address, Env, Symbol, Vec,
+    contract, contractclient, contractevent, contractimpl, contracttype, Address, Env, Symbol, Vec,
 };
+
+#[contractevent]
+pub struct Poked {
+    pub price: i128,
+    pub timestamp: u64,
+}
 
 #[contracttype]
 #[derive(Clone)]
@@ -73,6 +79,11 @@ impl OracleProbe {
         ticks.push_back(tick.clone());
         env.storage().instance().set(&Key::Ticks, &ticks);
         env.storage().instance().extend_ttl(17280, 120960);
+        Poked {
+            price: tick.price,
+            timestamp: tick.timestamp,
+        }
+        .publish(&env);
         tick
     }
 

@@ -82,6 +82,26 @@ pub struct Refuted {
     pub attacker: Address,
     pub max_drawdown_bps: u32,
 }
+#[contractevent]
+pub struct ClaimCommitted {
+    #[topic]
+    pub claim_id: u64,
+    pub author: Address,
+    pub stake: i128,
+}
+#[contractevent]
+pub struct SelfRefuted {
+    #[topic]
+    pub claim_id: u64,
+    pub author: Address,
+    pub max_drawdown_bps: u32,
+}
+#[contractevent]
+pub struct Survived {
+    #[topic]
+    pub claim_id: u64,
+    pub author: Address,
+}
 #[contracttype]
 #[derive(Clone)]
 pub struct Claim {
@@ -250,6 +270,12 @@ impl PerihelionCore {
             .instance()
             .set(&Key::Next, &id.checked_add(1).unwrap());
         env.storage().instance().extend_ttl(120960, 241920);
+        ClaimCommitted {
+            claim_id: id,
+            author,
+            stake,
+        }
+        .publish(&env);
         id
     }
     pub fn refute(env: Env, id: u64, attacker: Address, path: Vec<i32>) -> u32 {
@@ -283,6 +309,13 @@ impl PerihelionCore {
                 max_drawdown_bps: result.max_drawdown_bps,
             }
             .publish(&env);
+        } else {
+            SelfRefuted {
+                claim_id: id,
+                author: claim.author,
+                max_drawdown_bps: result.max_drawdown_bps,
+            }
+            .publish(&env);
         }
         result.max_drawdown_bps
     }
@@ -299,6 +332,11 @@ impl PerihelionCore {
         claim.status = Status::Survived;
         env.storage().persistent().set(&key, &claim);
         env.storage().persistent().extend_ttl(&key, 120960, 241920);
+        Survived {
+            claim_id: id,
+            author: claim.author,
+        }
+        .publish(&env);
     }
     pub fn claim_status(env: Env, id: u64) -> Option<Claim> {
         env.storage().persistent().get(&Key::Claim(id))
@@ -330,7 +368,7 @@ mod tests {
             out
         }
     }
-    fn exercise(wasm: bool, self_refute: bool, expiry: bool, stress_window: u32) {
+    fn exercise(wasm: bool, self_refute: bool, expiry: bool, stress_window: u32, kind: u32) {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_timestamp(1143);
@@ -353,9 +391,24 @@ mod tests {
         };
         let client = PerihelionCoreClient::new(&env, &core);
         let mut rule_set = Vec::new(&env);
-        for _ in 0..if stress_window > 0 { 2 } else { 3 } {
+        let metric = |n| match kind {
+            1 => Indicator::High(n),
+            2 => Indicator::Low(n),
+            _ => Indicator::Sma(n),
+        };
+        for _ in 0..3 {
             let n = if stress_window > 0 { stress_window } else { 20 };
-            let cmp = || Node::Compare(Op::Ge, Indicator::Sma(n), Indicator::Low(n));
+            let cmp = || {
+                Node::Compare(
+                    Op::Ge,
+                    metric(n),
+                    if stress_window > 0 {
+                        metric(n)
+                    } else {
+                        Indicator::Low(n)
+                    },
+                )
+            };
             rule_set.push_back(Rule {
                 postfix: vec![
                     &env,
@@ -363,30 +416,37 @@ mod tests {
                     cmp(),
                     Node::And,
                     cmp(),
-                    Node::Compare(Op::Lt, Indicator::Sma(n), Indicator::Low(n)),
                     Node::And,
+                    Node::Compare(
+                        Op::Lt,
+                        metric(n),
+                        if stress_window > 0 {
+                            metric(n)
+                        } else {
+                            Indicator::Low(n)
+                        },
+                    ),
                     Node::And,
                 ],
                 target: 0,
             });
         }
         if stress_window > 0 {
-            for (op, target) in [(Op::Gt, 0), (Op::Le, 10000)] {
-                let n = stress_window;
-                rule_set.push_back(Rule {
-                    postfix: vec![
-                        &env,
-                        Node::Compare(Op::Ge, Indicator::Sma(n), Indicator::Low(n)),
-                        Node::Compare(Op::Ge, Indicator::High(n), Indicator::Sma(n)),
-                        Node::And,
-                        Node::Compare(Op::Ge, Indicator::Sma(n), Indicator::Low(n)),
-                        Node::And,
-                        Node::Compare(op, Indicator::Position, Indicator::Constant(5000)),
-                        Node::And,
-                    ],
-                    target,
-                });
-            }
+            let n = stress_window;
+            let cmp = || Node::Compare(Op::Ge, metric(n), metric(n));
+            rule_set.push_back(Rule {
+                postfix: vec![
+                    &env,
+                    cmp(),
+                    cmp(),
+                    Node::And,
+                    cmp(),
+                    Node::And,
+                    cmp(),
+                    Node::And,
+                ],
+                target: 5000,
+            });
         } else {
             rule_set.push_back(Rule {
                 postfix: vec![
@@ -421,8 +481,8 @@ mod tests {
         }
         let mut path = Vec::new(&env);
         for _ in 0..12 {
-            path.push_back(-200);
-            path.push_back(200);
+            path.push_back(if stress_window > 0 { -250 } else { -200 });
+            path.push_back(if stress_window > 0 { 250 } else { 200 });
         }
         assert!(client
             .try_refute(&id, &attacker, &vec![&env, -301])
@@ -439,7 +499,7 @@ mod tests {
         assert_eq!(client.refute(&id, winner, &path), expected);
         if wasm {
             std::println!(
-                "window={stress_window} refute resources: {:#?}",
+                "window={stress_window} kind={kind} refute resources: {:#?}",
                 env.cost_estimate().resources()
             );
         }
@@ -467,20 +527,23 @@ mod tests {
     }
     #[test]
     fn stake_refutation_and_double_refutation() {
-        exercise(false, false, false, 0);
+        exercise(false, false, false, 0, 0);
     }
     #[test]
     fn self_refutation_returns_stake() {
-        exercise(false, true, false, 0);
+        exercise(false, true, false, 0, 0);
     }
     #[test]
     fn expiry_returns_stake_once() {
-        exercise(false, false, true, 0);
+        exercise(false, false, true, 0, 0);
     }
     #[test]
     #[ignore = "build core Wasm first: stellar contract build"]
     fn wasm_money_path_resources() {
-        exercise(true, false, false, 1);
-        exercise(true, false, false, 20);
+        for kind in 0..3 {
+            for window in [1, 20] {
+                exercise(true, false, false, window, kind);
+            }
+        }
     }
 }

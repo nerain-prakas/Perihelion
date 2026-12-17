@@ -187,7 +187,7 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 > Implementation status: the shared crate is an incomplete prototype. Its integer share scale, transaction fee handling, warm-up normalization, and rounding need further validation against the full specification before they can judge claims. No on-chain/off-chain equivalence has been established.
 
-The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. Both use a **synthetic mock recorder**. In compiled-Wasm tests, windows of 1 and 20 cost 8,318,557 and 12,543,245 instructions respectively, and each used 1,423,998 bytes of memory. Testnet simulations of the corresponding stored claims estimated 9,069,603 and 13,463,279 instructions. These samples do not prove a worst case across every valid strategy; do not treat them as final resource bounds.
+The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. Both use a **synthetic mock recorder**. In compiled-Wasm tests, SMA windows of 1 and 20 cost 10,821,571 and 18,603,971 instructions respectively, and each used 1,425,321 bytes of memory. Testnet simulations of the corresponding stored claims estimated 11,664,205 and 19,757,901 instructions. These samples do not prove a worst case across every valid strategy or arbitrary token contract; do not treat them as final resource bounds.
 
 The interpreter lives in one `no_std` Rust crate (`perihelion-engine`) compiled into both the contract and the backend, so off-chain testing and on-chain judging **cannot diverge**.
 
