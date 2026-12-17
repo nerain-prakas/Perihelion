@@ -1,0 +1,437 @@
+#![no_std]
+extern crate alloc;
+
+use alloc::{boxed::Box, vec::Vec as RustVec};
+use perihelion_engine as engine;
+use soroban_sdk::{contract, contractclient, contractimpl, contracttype, token, Address, Env, Vec};
+
+#[contracttype]
+#[derive(Clone)]
+pub struct PriceData {
+    pub price: i128,
+    pub timestamp: u64,
+}
+#[contractclient(name = "RecorderClient")]
+pub trait Recorder {
+    fn ticks(env: Env) -> Vec<PriceData>;
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub enum Indicator {
+    Constant(i128),
+    Price,
+    Position,
+    Sma(u32),
+    Return(u32),
+    High(u32),
+    Low(u32),
+}
+#[contracttype]
+#[derive(Clone)]
+pub enum Op {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+#[contracttype]
+#[derive(Clone)]
+pub enum Node {
+    Compare(Op, Indicator, Indicator),
+    And,
+    Or,
+}
+#[contracttype]
+#[derive(Clone)]
+pub struct Rule {
+    pub postfix: Vec<Node>,
+    pub target: u32,
+}
+#[contracttype]
+#[derive(Clone)]
+pub struct Strategy {
+    pub fee_bps: u32,
+    pub min_trade_bps: u32,
+    pub cooldown_ticks: u32,
+    pub rules: Vec<Rule>,
+}
+#[contracttype]
+#[derive(Clone)]
+pub struct Params {
+    pub k: u32,
+    pub path_len: u32,
+    pub drift_bps: u32,
+    pub limit_bps: u32,
+}
+#[contracttype]
+#[derive(Clone, PartialEq, Eq)]
+pub enum Status {
+    Live,
+    Refuted,
+    SelfRefuted,
+    Survived,
+}
+#[contracttype]
+#[derive(Clone)]
+pub struct Claim {
+    pub author: Address,
+    pub strategy: Strategy,
+    pub params: Params,
+    pub warmup: Vec<i128>,
+    pub step_cap: u32,
+    pub stake: i128,
+    pub expires: u64,
+    pub status: Status,
+    pub path: Vec<i32>,
+}
+#[contracttype]
+enum Key {
+    Recorder,
+    Token,
+    Treasury,
+    Next,
+    Claim(u64),
+}
+
+fn indicator(v: Indicator) -> engine::Value {
+    match v {
+        Indicator::Constant(n) => engine::Value::Constant(n),
+        Indicator::Price => engine::Value::Price,
+        Indicator::Position => engine::Value::Position,
+        Indicator::Sma(n) => engine::Value::Sma(u8::try_from(n).unwrap()),
+        Indicator::Return(n) => engine::Value::Return(u8::try_from(n).unwrap()),
+        Indicator::High(n) => engine::Value::High(u8::try_from(n).unwrap()),
+        Indicator::Low(n) => engine::Value::Low(u8::try_from(n).unwrap()),
+    }
+}
+fn strategy(s: &Strategy) -> engine::Strategy {
+    let mut rules = RustVec::new();
+    for rule in s.rules.iter() {
+        assert!(rule.postfix.len() <= 7);
+        let mut stack = RustVec::new();
+        for node in rule.postfix.iter() {
+            match node {
+                Node::Compare(op, a, b) => stack.push(engine::Condition::Compare(
+                    match op {
+                        Op::Lt => engine::Compare::Lt,
+                        Op::Le => engine::Compare::Le,
+                        Op::Gt => engine::Compare::Gt,
+                        Op::Ge => engine::Compare::Ge,
+                    },
+                    indicator(a),
+                    indicator(b),
+                )),
+                Node::And | Node::Or => {
+                    let b = Box::new(stack.pop().expect("invalid rule"));
+                    let a = Box::new(stack.pop().expect("invalid rule"));
+                    stack.push(match node {
+                        Node::And => engine::Condition::And(a, b),
+                        _ => engine::Condition::Or(a, b),
+                    });
+                }
+            }
+        }
+        assert!(stack.len() == 1);
+        rules.push(engine::Rule {
+            when: stack.pop().unwrap(),
+            target: rule.target,
+        });
+    }
+    engine::Strategy {
+        fee_bps: s.fee_bps,
+        min_trade_bps: s.min_trade_bps,
+        cooldown_ticks: s.cooldown_ticks,
+        rules,
+    }
+}
+fn envelope(c: &Claim) -> engine::Envelope {
+    engine::Envelope {
+        path_len: c.params.path_len,
+        step_cap: c.step_cap,
+        drift_bps: c.params.drift_bps,
+    }
+}
+fn run(c: &Claim, path: &Vec<i32>) -> engine::Replay {
+    let p: RustVec<i32> = path.iter().collect();
+    let w: RustVec<i128> = c.warmup.iter().collect();
+    engine::replay(&strategy(&c.strategy), &envelope(c), &w, &p).expect("invalid replay")
+}
+
+#[contract]
+pub struct PerihelionCore;
+#[contractimpl]
+impl PerihelionCore {
+    pub fn __constructor(env: Env, recorder: Address, token: Address, treasury: Address) {
+        env.storage().instance().set(&Key::Recorder, &recorder);
+        env.storage().instance().set(&Key::Token, &token);
+        env.storage().instance().set(&Key::Treasury, &treasury);
+    }
+    pub fn commit_claim(
+        env: Env,
+        author: Address,
+        rules: Strategy,
+        params: Params,
+        stake: i128,
+        duration: u64,
+    ) -> u64 {
+        author.require_auth();
+        assert!(
+            stake > 0
+                && duration > 0
+                && duration <= 604800
+                && params.k >= 1
+                && params.k <= 10
+                && params.path_len >= 8
+                && params.path_len <= 24
+                && params.drift_bps <= 2000
+                && params.limit_bps >= 100
+                && params.limit_bps <= 5000
+        );
+        let recorder: Address = env.storage().instance().get(&Key::Recorder).unwrap();
+        let ticks = RecorderClient::new(&env, &recorder).ticks();
+        assert!(ticks.len() >= 144);
+        let mut max_move = 0_i128;
+        let mut prev = ticks.get(0).unwrap();
+        assert!(prev.price > 0);
+        for i in 1..ticks.len() {
+            let tick = ticks.get(i).unwrap();
+            assert!(tick.price > 0 && tick.timestamp > prev.timestamp);
+            let delta = tick
+                .price
+                .checked_sub(prev.price)
+                .unwrap()
+                .checked_abs()
+                .unwrap();
+            max_move = max_move.max(delta.checked_mul(10000).unwrap() / prev.price);
+            prev = tick;
+        }
+        assert!(
+            env.ledger().timestamp().saturating_sub(prev.timestamp) <= 900
+                && prev.timestamp <= env.ledger().timestamp()
+        );
+        let step_cap = u32::try_from(max_move.checked_mul(i128::from(params.k)).unwrap()).unwrap();
+        assert!(step_cap < 10000);
+        let mut warmup = Vec::new(&env);
+        for i in ticks.len() - 20..ticks.len() {
+            let p = ticks.get(i).unwrap().price;
+            warmup.push_back(p.checked_mul(10000).unwrap() / prev.price);
+        }
+        let id: u64 = env.storage().instance().get(&Key::Next).unwrap_or(0);
+        let claim = Claim {
+            author: author.clone(),
+            strategy: rules,
+            params,
+            warmup,
+            step_cap,
+            stake,
+            expires: env.ledger().timestamp().checked_add(duration).unwrap(),
+            status: Status::Live,
+            path: Vec::new(&env),
+        };
+        run(&claim, &Vec::new(&env));
+        let token: Address = env.storage().instance().get(&Key::Token).unwrap();
+        token::Client::new(&env, &token).transfer(&author, &env.current_contract_address(), &stake);
+        env.storage().persistent().set(&Key::Claim(id), &claim);
+        env.storage()
+            .persistent()
+            .extend_ttl(&Key::Claim(id), 120960, 241920);
+        env.storage()
+            .instance()
+            .set(&Key::Next, &id.checked_add(1).unwrap());
+        env.storage().instance().extend_ttl(120960, 241920);
+        id
+    }
+    pub fn refute(env: Env, id: u64, attacker: Address, path: Vec<i32>) -> u32 {
+        attacker.require_auth();
+        let key = Key::Claim(id);
+        let mut claim: Claim = env.storage().persistent().get(&key).expect("unknown claim");
+        assert!(claim.status == Status::Live && env.ledger().timestamp() < claim.expires);
+        let result = run(&claim, &path);
+        assert!(result.max_drawdown_bps > claim.params.limit_bps);
+        let token: Address = env.storage().instance().get(&Key::Token).unwrap();
+        let client = token::Client::new(&env, &token);
+        if attacker == claim.author {
+            claim.status = Status::SelfRefuted;
+            client.transfer(&env.current_contract_address(), &claim.author, &claim.stake);
+        } else {
+            claim.status = Status::Refuted;
+            let (reward, fee) = engine::payout(claim.stake, 500).unwrap();
+            let treasury: Address = env.storage().instance().get(&Key::Treasury).unwrap();
+            client.transfer(&env.current_contract_address(), &attacker, &reward);
+            if fee > 0 {
+                client.transfer(&env.current_contract_address(), &treasury, &fee);
+            }
+        }
+        claim.path = path;
+        env.storage().persistent().set(&key, &claim);
+        env.storage().persistent().extend_ttl(&key, 120960, 241920);
+        result.max_drawdown_bps
+    }
+    pub fn settle_expiry(env: Env, id: u64) {
+        let key = Key::Claim(id);
+        let mut claim: Claim = env.storage().persistent().get(&key).expect("unknown claim");
+        assert!(claim.status == Status::Live && env.ledger().timestamp() >= claim.expires);
+        let token: Address = env.storage().instance().get(&Key::Token).unwrap();
+        token::Client::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &claim.author,
+            &claim.stake,
+        );
+        claim.status = Status::Survived;
+        env.storage().persistent().set(&key, &claim);
+        env.storage().persistent().extend_ttl(&key, 120960, 241920);
+    }
+    pub fn claim_status(env: Env, id: u64) -> Option<Claim> {
+        env.storage().persistent().get(&Key::Claim(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+    use soroban_sdk::{
+        contract, contractimpl,
+        testutils::{Address as _, Ledger},
+        vec,
+    };
+
+    #[contract]
+    struct MockRecorder;
+    #[contractimpl]
+    impl MockRecorder {
+        pub fn ticks(env: Env) -> Vec<PriceData> {
+            let mut out = Vec::new(&env);
+            for i in 0..144 {
+                out.push_back(PriceData {
+                    price: if i % 2 == 0 { 10000 } else { 10100 },
+                    timestamp: 1000 + i,
+                });
+            }
+            out
+        }
+    }
+    fn exercise(wasm: bool, self_refute: bool, expiry: bool) {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(1143);
+        let recorder = env.register(MockRecorder, ());
+        let admin = Address::generate(&env);
+        let author = Address::generate(&env);
+        let attacker = Address::generate(&env);
+        let treasury = Address::generate(&env);
+        let token = env.register_stellar_asset_contract_v2(admin).address();
+        token::StellarAssetClient::new(&env, &token).mint(&author, &1000);
+        let core = if wasm {
+            let bytes = std::fs::read(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../target/wasm32v1-none/release/perihelion_core.wasm"
+            ))
+            .expect("build core Wasm first");
+            env.register(bytes.as_slice(), (&recorder, &token, &treasury))
+        } else {
+            env.register(PerihelionCore, (&recorder, &token, &treasury))
+        };
+        let client = PerihelionCoreClient::new(&env, &core);
+        let mut rule_set = Vec::new(&env);
+        for _ in 0..3 {
+            let cmp = || Node::Compare(Op::Ge, Indicator::Sma(20), Indicator::Low(20));
+            rule_set.push_back(Rule {
+                postfix: vec![
+                    &env,
+                    cmp(),
+                    cmp(),
+                    Node::And,
+                    cmp(),
+                    Node::Compare(Op::Lt, Indicator::Sma(20), Indicator::Low(20)),
+                    Node::And,
+                    Node::And,
+                ],
+                target: 0,
+            });
+        }
+        rule_set.push_back(Rule {
+            postfix: vec![
+                &env,
+                Node::Compare(Op::Ge, Indicator::Price, Indicator::Constant(0)),
+            ],
+            target: 10000,
+        });
+        let rules = Strategy {
+            fee_bps: 0,
+            min_trade_bps: 0,
+            cooldown_ticks: 0,
+            rules: rule_set,
+        };
+        let params = Params {
+            k: 3,
+            path_len: 24,
+            drift_bps: 200,
+            limit_bps: 100,
+        };
+        let id = client.commit_claim(&author, &rules, &params, &1000, &3600);
+        assert_eq!(token::Client::new(&env, &token).balance(&author), 0);
+        if expiry {
+            assert!(client.try_settle_expiry(&id).is_err());
+            env.ledger().set_timestamp(1143 + 3600);
+            client.settle_expiry(&id);
+            assert_eq!(token::Client::new(&env, &token).balance(&author), 1000);
+            assert!(client.claim_status(&id).unwrap().status == Status::Survived);
+            assert!(client.try_settle_expiry(&id).is_err());
+            return;
+        }
+        let mut path = Vec::new(&env);
+        for _ in 0..12 {
+            path.push_back(-200);
+            path.push_back(200);
+        }
+        assert!(client
+            .try_refute(&id, &attacker, &vec![&env, -301])
+            .is_err());
+        let expected = run(&client.claim_status(&id).unwrap(), &path).max_drawdown_bps;
+        let winner = if self_refute { &author } else { &attacker };
+        assert_eq!(client.refute(&id, winner, &path), expected);
+        if wasm {
+            std::println!("refute resources: {:#?}", env.cost_estimate().resources());
+        }
+        assert_eq!(
+            token::Client::new(&env, &token).balance(&attacker),
+            if self_refute { 0 } else { 950 }
+        );
+        assert_eq!(
+            token::Client::new(&env, &token).balance(&treasury),
+            if self_refute { 0 } else { 50 }
+        );
+        assert_eq!(
+            token::Client::new(&env, &token).balance(&author),
+            if self_refute { 1000 } else { 0 }
+        );
+        assert!(client.try_refute(&id, &attacker, &path).is_err());
+        assert!(
+            client.claim_status(&id).unwrap().status
+                == if self_refute {
+                    Status::SelfRefuted
+                } else {
+                    Status::Refuted
+                }
+        );
+    }
+    #[test]
+    fn stake_refutation_and_double_refutation() {
+        exercise(false, false, false);
+    }
+    #[test]
+    fn self_refutation_returns_stake() {
+        exercise(false, true, false);
+    }
+    #[test]
+    fn expiry_returns_stake_once() {
+        exercise(false, false, true);
+    }
+    #[test]
+    #[ignore = "build core Wasm first: stellar contract build"]
+    fn wasm_money_path_resources() {
+        exercise(true, false, false);
+    }
+}

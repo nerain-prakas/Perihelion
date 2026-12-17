@@ -40,6 +40,10 @@ build/Release
 
 # Dependency directories
 node_modules/
+.tools/
+target/
+test_snapshots/
+graphify-out/
 jspm_packages/
 
 # Snowpack dependency directory (https://snowpack.dev/)

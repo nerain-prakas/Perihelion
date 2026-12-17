@@ -11,6 +11,8 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > **Status honesty note.** This README describes the intended design and the hackathon scope. Items are marked `[ ]` (planned) or `[x]` (done). Update the checkboxes as you build. Anything in **"Assumptions to verify"** has not been confirmed on Testnet.
+
+> **Current implementation:** Phase 0 is incomplete. A Testnet tick recorder is collecting keeper ticks. A replay prototype and partial core contract pass local money-path tests, but are not fully validated or deployed. No safe Soroban limits have been established, and the application is not implemented. The setup and demo commands below describe the planned application and are not yet runnable. See [docs/STATUS.md](docs/STATUS.md).
 >
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
@@ -183,6 +185,8 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 ## 7. Deterministic replay semantics
 
+> Implementation status: the shared crate is an incomplete prototype. Its integer share scale, transaction fee handling, warm-up normalization, and rounding need further validation against the full specification before they can judge claims. No on-chain/off-chain equivalence has been established.
+
 The interpreter lives in one `no_std` Rust crate (`perihelion-engine`) compiled into both the contract and the backend, so off-chain testing and on-chain judging **cannot diverge**.
 
 **Inputs:** a strategy, a warm-up window (the last 20 real recorded ticks), and an attacker path `step_bps[0..L-1]`.
@@ -217,10 +221,12 @@ For example, `k=3, L=48, limit=400 bps` gives `36`. It is a heuristic for compar
 
 ## 8. Claim parameters and defaults
 
+> The prototype currently rejects paths longer than 24 steps, more than 4 rules, or more than 4 comparisons per rule (condition depth at most 3). These are provisional implementation caps, not measured safe limits. The table describes the intended design; see [docs/STATUS.md](docs/STATUS.md) for measurement limitations.
+
 | Parameter | Default | Bounds | Notes |
 |---|---|---|---|
 | `k` (stress multiple) | 3 | 1–10 | Higher means stronger attackers and a stronger claim |
-| `path_len` (L) | 24 | 8–48 | Capped by Soroban's resource limits (to be measured) |
+| `path_len` (L) | 24 | 8–24 (provisional) | Prototype cap; full transaction cost still to be measured |
 | `W` (calibration window) | 288 ticks | ≥ 144 | The contract requires enough stored ticks before accepting a claim |
 | `drift_bps` | 200 | 0–2000 | Limits trending paths |
 | `limit_bps` | 500 | 100–5000 | Max drawdown the author claims to survive |
@@ -462,7 +468,9 @@ npm run dev --prefix frontend
 | Stake token | `<TBD>` |
 | Oracle | see below |
 
-### Reflector Testnet feeds (verify against official docs before use)
+### Reflector Testnet feeds
+
+The addresses below are listed in [Stellar's oracle documentation](https://developers.stellar.org/docs/data/oracles/oracle-providers#deployed-reflector-public-oracles). On 17 December 2026, a [Testnet transaction](https://stellar.expert/explorer/testnet/tx/850f43494216c058fc9a7fc33fdee7de2671c8cdfef9ba3e0a68a6b872ec5420) called the external feed through the deployed oracle probe and returned an XLM price. The keeper is not implemented.
 
 | Feed | Address |
 |---|---|
