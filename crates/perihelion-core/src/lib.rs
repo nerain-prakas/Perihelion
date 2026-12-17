@@ -9,6 +9,7 @@ use soroban_sdk::{
 };
 
 const TESTNET_NATIVE_SAC: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const MIN_STAKE: i128 = 10_000_000; // One Testnet XLM, in stroops.
 
 #[contracttype]
 #[derive(Clone)]
@@ -222,7 +223,7 @@ impl PerihelionCore {
     ) -> u64 {
         author.require_auth();
         assert!(
-            stake > 0
+            stake >= MIN_STAKE
                 && duration > 0
                 && duration <= 604800
                 && params.k >= 1
@@ -365,8 +366,79 @@ mod tests {
     use soroban_sdk::{
         contract, contractimpl,
         testutils::{Address as _, Ledger},
-        vec,
+        vec, TryFromVal,
     };
+
+    // Build funded accounts in a local ledger snapshot, then deploy the actual
+    // built-in native-asset SAC. No network balances or private keys are used.
+    fn real_sac_fixture() -> (Env, Address, Address, Address, Address) {
+        use soroban_sdk::xdr::{
+            AccountEntry, AccountEntryExt, AccountId, LedgerEntry, LedgerEntryData, LedgerEntryExt,
+            LedgerKey, LedgerKeyAccount, ScAddress, SequenceNumber, Thresholds,
+        };
+        use std::rc::Rc;
+        let initial = Env::default();
+        let network = initial.crypto().sha256(&Bytes::from_slice(
+            &initial,
+            b"Test SDF Network ; September 2015",
+        ));
+        initial.ledger().set_network_id(network.to_array());
+        initial.ledger().set_timestamp(1143);
+        let addresses = [
+            Address::from_str(
+                &initial,
+                "GATPIBNTQA6TXTYBITC34LA75KUJN6MZSDR4AWUTYFBRTWC5JP2XXUQA",
+            ),
+            Address::from_str(
+                &initial,
+                "GA46KC7MUFTG7CK2LULHG62ECUOI3TEKOKR6YFUXFXI4EGQBWMVZCYMZ",
+            ),
+            Address::from_str(
+                &initial,
+                "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+            ),
+        ];
+        let sc: std::vec::Vec<ScAddress> = addresses.iter().map(ScAddress::from).collect();
+        let entries: std::vec::Vec<_> = addresses
+            .iter()
+            .map(|address| {
+                let id = AccountId::try_from(address).unwrap();
+                let key = LedgerKey::Account(LedgerKeyAccount {
+                    account_id: id.clone(),
+                });
+                let entry = LedgerEntry {
+                    last_modified_ledger_seq: 0,
+                    data: LedgerEntryData::Account(AccountEntry {
+                        account_id: id,
+                        balance: 1_000_000_000,
+                        seq_num: SequenceNumber(0),
+                        num_sub_entries: 0,
+                        inflation_dest: None,
+                        flags: 0,
+                        home_domain: Default::default(),
+                        thresholds: Thresholds([1; 4]),
+                        signers: Default::default(),
+                        ext: AccountEntryExt::V0,
+                    }),
+                    ext: LedgerEntryExt::V0,
+                };
+                (Rc::new(key), Some((Rc::new(entry), None)))
+            })
+            .collect();
+        let mut snapshot = initial.to_snapshot();
+        snapshot.ledger.update_entries(entries.iter());
+        let env = Env::from_snapshot(snapshot);
+        env.mock_all_auths();
+        let author = Address::try_from_val(&env, &sc[0]).unwrap();
+        let attacker = Address::try_from_val(&env, &sc[1]).unwrap();
+        let treasury = Address::try_from_val(&env, &sc[2]).unwrap();
+        let token = env
+            .deployer()
+            .with_stellar_asset(Bytes::from_slice(&env, &[0, 0, 0, 0]))
+            .deploy();
+        assert!(token == Address::from_str(&env, TESTNET_NATIVE_SAC));
+        (env, author, attacker, treasury, token)
+    }
 
     #[contract]
     struct MockRecorder;
@@ -404,22 +476,34 @@ mod tests {
             env.storage().persistent().get(&id).unwrap_or(0)
         }
     }
-    fn exercise(wasm: bool, self_refute: bool, expiry: bool, stress_window: u32, kind: u32) {
-        let env = Env::default();
-        env.mock_all_auths();
-        env.ledger().set_timestamp(1143);
-        let network = env.crypto().sha256(&Bytes::from_slice(
-            &env,
-            b"Test SDF Network ; September 2015",
-        ));
-        env.ledger().set_network_id(network.to_array());
+    fn exercise(
+        wasm: bool,
+        self_refute: bool,
+        expiry: bool,
+        stress_window: u32,
+        kind: u32,
+        real_sac: bool,
+    ) {
+        let (env, author, attacker, treasury, token) = if real_sac {
+            real_sac_fixture()
+        } else {
+            let env = Env::default();
+            env.mock_all_auths();
+            env.ledger().set_timestamp(1143);
+            let network = env.crypto().sha256(&Bytes::from_slice(
+                &env,
+                b"Test SDF Network ; September 2015",
+            ));
+            env.ledger().set_network_id(network.to_array());
+            let author = Address::generate(&env);
+            let attacker = Address::generate(&env);
+            let treasury = Address::generate(&env);
+            let token = Address::from_str(&env, TESTNET_NATIVE_SAC);
+            env.register_at(&token, MockToken, ());
+            MockTokenClient::new(&env, &token).mint(&author, &MIN_STAKE);
+            (env, author, attacker, treasury, token)
+        };
         let recorder = env.register(MockRecorder, ());
-        let author = Address::generate(&env);
-        let attacker = Address::generate(&env);
-        let treasury = Address::generate(&env);
-        let token = Address::from_str(&env, TESTNET_NATIVE_SAC);
-        env.register_at(&token, MockToken, ());
-        MockTokenClient::new(&env, &token).mint(&author, &1000);
         let core = if wasm {
             let bytes = std::fs::read(concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -509,13 +593,20 @@ mod tests {
             drift_bps: 200,
             limit_bps: 100,
         };
-        let id = client.commit_claim(&author, &rules, &params, &1000, &3600);
-        assert_eq!(token::Client::new(&env, &token).balance(&author), 0);
+        assert!(client
+            .try_commit_claim(&author, &rules, &params, &(MIN_STAKE - 1), &3600)
+            .is_err());
+        let id = client.commit_claim(&author, &rules, &params, &MIN_STAKE, &3600);
+        let base = if real_sac { 1_000_000_000 } else { MIN_STAKE };
+        assert_eq!(
+            token::Client::new(&env, &token).balance(&author),
+            base - MIN_STAKE
+        );
         if expiry {
             assert!(client.try_settle_expiry(&id).is_err());
             env.ledger().set_timestamp(1143 + 3600);
             client.settle_expiry(&id);
-            assert_eq!(token::Client::new(&env, &token).balance(&author), 1000);
+            assert_eq!(token::Client::new(&env, &token).balance(&author), base);
             assert!(client.claim_status(&id).unwrap().status == Status::Survived);
             assert!(client.try_settle_expiry(&id).is_err());
             return;
@@ -546,15 +637,27 @@ mod tests {
         }
         assert_eq!(
             token::Client::new(&env, &token).balance(&attacker),
-            if self_refute { 0 } else { 950 }
+            if real_sac {
+                base + if self_refute { 0 } else { 9_500_000 }
+            } else if self_refute {
+                0
+            } else {
+                9_500_000
+            }
         );
         assert_eq!(
             token::Client::new(&env, &token).balance(&treasury),
-            if self_refute { 0 } else { 50 }
+            if real_sac {
+                base + if self_refute { 0 } else { 500_000 }
+            } else if self_refute {
+                0
+            } else {
+                500_000
+            }
         );
         assert_eq!(
             token::Client::new(&env, &token).balance(&author),
-            if self_refute { 1000 } else { 0 }
+            if self_refute { base } else { base - MIN_STAKE }
         );
         assert!(client.try_refute(&id, &attacker, &path).is_err());
         assert!(
@@ -568,22 +671,22 @@ mod tests {
     }
     #[test]
     fn stake_refutation_and_double_refutation() {
-        exercise(false, false, false, 0, 0);
+        exercise(false, false, false, 0, 0, false);
     }
     #[test]
     fn self_refutation_returns_stake() {
-        exercise(false, true, false, 0, 0);
+        exercise(false, true, false, 0, 0, false);
     }
     #[test]
     fn expiry_returns_stake_once() {
-        exercise(false, false, true, 0, 0);
+        exercise(false, false, true, 0, 0, false);
     }
     #[test]
     #[ignore = "build core Wasm first: stellar contract build"]
     fn wasm_money_path_resources() {
         for kind in 0..3 {
             for window in [1, 20] {
-                exercise(true, false, false, window, kind);
+                exercise(true, false, false, window, kind, true);
             }
         }
     }

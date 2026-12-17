@@ -12,7 +12,7 @@
 
 > **Status honesty note.** This README describes the intended design and the hackathon scope. Items are marked `[ ]` (planned) or `[x]` (done). Update the checkboxes as you build. Anything in **"Assumptions to verify"** has not been confirmed on Testnet.
 
-> **Current implementation:** Phase 0 is incomplete. A Testnet tick recorder is collecting keeper ticks. A replay prototype and partial core contract pass local money-path tests, but are not fully validated or deployed. No safe Soroban limits have been established, and the application is not implemented. The setup and demo commands below describe the planned application and are not yet runnable. See [docs/STATUS.md](docs/STATUS.md).
+> **Current implementation:** The G2 stress matrix and G3 Testnet money path passed with the limits and synthetic calibration described in [docs/STATUS.md](docs/STATUS.md). The replay and core remain prototypes needing broader validation; the application is not implemented. The setup and demo commands below describe the planned application and are not yet runnable.
 >
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
@@ -187,9 +187,9 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 > Implementation status: the shared crate is an incomplete prototype. Its integer share scale, transaction fee handling, warm-up normalization, and rounding need further validation against the full specification before they can judge claims. No on-chain/off-chain equivalence has been established.
 
-The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. They use a **synthetic mock recorder**. A Testnet simulation of the current fixed-XLM-SAC core with a 20-tick SMA window estimated 19,798,919 instructions. A compiled-Wasm test of that core with a mock token measured 18,395,291 instructions and 1,395,159 bytes of memory; it does not measure the real SAC's memory. These samples do not prove a worst case across every valid strategy; do not treat them as final resource bounds.
+The G2 stress cases use 24 steps, four rules, four comparisons per rule, maximum condition depth, 200 bps trading fees and a verified trade on every tick. They use a **synthetic mock recorder**. A Testnet simulation with the real XLM SAC estimated 19,798,919 instructions. Compiled-Wasm tests using the actual native SAC in a local Testnet-configured ledger observed at most 19,323,663 instructions and 1,433,307 bytes of memory. Both are below the agreed 50% transaction-limit thresholds. This is a stress matrix, not a proof over every input; rerun it after contract or network changes.
 
-The optimized core Wasm measured 23,225 bytes. A simulated missing-claim lookup used 578,234 instructions. An older replay-only synthetic probe gave finite-difference estimates of about 34,573 instructions per step without rules and 550,592 per added rule over 24 steps; these are not upper bounds for the current money path. G2's requested pass rule is at most 50% of both the transaction instruction and memory limits; it has not passed because real-SAC memory under the current Wasm has not been measured.
+An earlier optimized core Wasm measured 23,225 bytes; its simulated missing-claim lookup used 578,234 instructions. An older replay-only synthetic probe gave finite-difference estimates of about 34,573 instructions per step without rules and 550,592 per added rule over 24 steps; these are not upper bounds for the current money path.
 
 The interpreter lives in one `no_std` Rust crate (`perihelion-engine`) compiled into both the contract and the backend, so off-chain testing and on-chain judging **cannot diverge**.
 
@@ -225,19 +225,19 @@ For example, `k=3, L=48, limit=400 bps` gives `36`. It is a heuristic for compar
 
 ## 8. Claim parameters and defaults
 
-> The prototype currently rejects paths longer than 24 steps, more than 4 rules, or more than 4 comparisons per rule (condition depth at most 3). These remain provisional: G2 has not passed and safe final caps are not established. The table describes the intended design; see [docs/STATUS.md](docs/STATUS.md) for measurement limitations.
+> G2 freezes the current tested caps at 24 steps, 4 rules, 4 comparisons per rule and condition depth 3. The stress matrix passes the agreed 50% resource thresholds; it is not an exhaustive proof. See [docs/STATUS.md](docs/STATUS.md).
 
 The current core source only accepts Stellar Testnet and its native XLM SAC (`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`). Test-USDC staking remains a planned design, not implemented behavior.
 
 | Parameter | Default | Bounds | Notes |
 |---|---|---|---|
 | `k` (stress multiple) | 3 | 1–10 | Higher means stronger attackers and a stronger claim |
-| `path_len` (L) | 24 | 8–24 (provisional) | Prototype cap; full transaction cost still to be measured |
+| `path_len` (L) | 24 | 8–24 | Frozen for the tested Testnet prototype |
 | `W` (calibration window) | 288 ticks | ≥ 144 | The contract requires enough stored ticks before accepting a claim |
 | `drift_bps` | 200 | 0–2000 | Limits trending paths |
 | `limit_bps` | 500 | 100–5000 | Max drawdown the author claims to survive |
 | `fee_bps` | author-set | 0–200 | Included in replay |
-| `stake` | min 100 test-USDC | n/a | Locked until expiry |
+| `stake` | min 1 Testnet XLM | ≥ 10,000,000 stroops | Locked until expiry |
 | `duration` | ~7 days of ledgers | n/a | Stake cannot be withdrawn early |
 | `protocol_fee_bps` | 500 | 0–1000 | Share of a refuted stake kept by the pool |
 
@@ -626,7 +626,7 @@ Only work done during the hackathon is scored. Start the repository fresh and ke
 
 ## 27. Assumptions to verify
 
-On 18 December 2026, live Testnet settings reported a per-transaction instruction limit of 400,000,000 and memory limit of 41,943,040 bytes. The G2 samples in section 7 leave substantial measured headroom, but do not cover all valid rule shapes or establish a worst-case bound. Recheck network settings and complete the G2 measurement before relying on these provisional caps.
+On 18 December 2026, live Testnet settings reported a per-transaction instruction limit of 400,000,000 and memory limit of 41,943,040 bytes. The section 7 G2 stress matrix passed the 50% thresholds at the frozen caps, but does not cover every possible input. Recheck network settings and rerun the matrix after contract changes.
 
 These were **not** confirmed and must be checked on Testnet first:
 
