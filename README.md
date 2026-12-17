@@ -187,6 +187,8 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 > Implementation status: the shared crate is an incomplete prototype. Its integer share scale, transaction fee handling, warm-up normalization, and rounding need further validation against the full specification before they can judge claims. No on-chain/off-chain equivalence has been established.
 
+The current G2 stress cases use 24 steps, four rules, up to four comparisons per rule, maximum condition depth, 200 bps trading fees and a trade on every tick. Both use a **synthetic mock recorder**. In compiled-Wasm tests, windows of 1 and 20 cost 8,318,557 and 12,543,245 instructions respectively, and each used 1,423,998 bytes of memory. Testnet simulations of the corresponding stored claims estimated 9,069,603 and 13,463,279 instructions. These samples do not prove a worst case across every valid strategy; do not treat them as final resource bounds.
+
 The interpreter lives in one `no_std` Rust crate (`perihelion-engine`) compiled into both the contract and the backend, so off-chain testing and on-chain judging **cannot diverge**.
 
 **Inputs:** a strategy, a warm-up window (the last 20 real recorded ticks), and an attacker path `step_bps[0..L-1]`.
@@ -221,7 +223,7 @@ For example, `k=3, L=48, limit=400 bps` gives `36`. It is a heuristic for compar
 
 ## 8. Claim parameters and defaults
 
-> The prototype currently rejects paths longer than 24 steps, more than 4 rules, or more than 4 comparisons per rule (condition depth at most 3). These are provisional implementation caps, not measured safe limits. The table describes the intended design; see [docs/STATUS.md](docs/STATUS.md) for measurement limitations.
+> The prototype currently rejects paths longer than 24 steps, more than 4 rules, or more than 4 comparisons per rule (condition depth at most 3). These remain provisional: G2 has not passed and safe final caps are not established. The table describes the intended design; see [docs/STATUS.md](docs/STATUS.md) for measurement limitations.
 
 | Parameter | Default | Bounds | Notes |
 |---|---|---|---|
@@ -619,6 +621,8 @@ Only work done during the hackathon is scored. Start the repository fresh and ke
 **Estimated score (subjective, not a prediction):** working product 24/30, innovation 20/25, market fit 16/25, code quality 15/20, about 75/100.
 
 ## 27. Assumptions to verify
+
+On 18 December 2026, live Testnet settings reported a per-transaction instruction limit of 400,000,000 and memory limit of 41,943,040 bytes. The G2 samples in section 7 leave substantial measured headroom, but do not cover all valid rule shapes or establish a worst-case bound. Recheck network settings and complete the G2 measurement before relying on these provisional caps.
 
 These were **not** confirmed and must be checked on Testnet first:
 

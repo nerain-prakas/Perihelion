@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/oracle-probe", "crates/perihelion-engine", "crates/budget-probe", "crates/perihelion-core"]
+members = ["crates/oracle-probe", "crates/perihelion-engine", "crates/budget-probe", "crates/perihelion-core", "crates/mock-recorder"]
 resolver = "2"
 
 [profile.release]

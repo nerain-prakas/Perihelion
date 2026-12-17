@@ -3,7 +3,9 @@ extern crate alloc;
 
 use alloc::{boxed::Box, vec::Vec as RustVec};
 use perihelion_engine as engine;
-use soroban_sdk::{contract, contractclient, contractimpl, contracttype, token, Address, Env, Vec};
+use soroban_sdk::{
+    contract, contractclient, contractevent, contractimpl, contracttype, token, Address, Env, Vec,
+};
 
 #[contracttype]
 #[derive(Clone)]
@@ -71,6 +73,14 @@ pub enum Status {
     Refuted,
     SelfRefuted,
     Survived,
+}
+
+#[contractevent]
+pub struct Refuted {
+    #[topic]
+    pub claim_id: u64,
+    pub attacker: Address,
+    pub max_drawdown_bps: u32,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -266,6 +276,14 @@ impl PerihelionCore {
         claim.path = path;
         env.storage().persistent().set(&key, &claim);
         env.storage().persistent().extend_ttl(&key, 120960, 241920);
+        if claim.status == Status::Refuted {
+            Refuted {
+                claim_id: id,
+                attacker,
+                max_drawdown_bps: result.max_drawdown_bps,
+            }
+            .publish(&env);
+        }
         result.max_drawdown_bps
     }
     pub fn settle_expiry(env: Env, id: u64) {
@@ -312,7 +330,7 @@ mod tests {
             out
         }
     }
-    fn exercise(wasm: bool, self_refute: bool, expiry: bool) {
+    fn exercise(wasm: bool, self_refute: bool, expiry: bool, stress_window: u32) {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_timestamp(1143);
@@ -335,8 +353,9 @@ mod tests {
         };
         let client = PerihelionCoreClient::new(&env, &core);
         let mut rule_set = Vec::new(&env);
-        for _ in 0..3 {
-            let cmp = || Node::Compare(Op::Ge, Indicator::Sma(20), Indicator::Low(20));
+        for _ in 0..if stress_window > 0 { 2 } else { 3 } {
+            let n = if stress_window > 0 { stress_window } else { 20 };
+            let cmp = || Node::Compare(Op::Ge, Indicator::Sma(n), Indicator::Low(n));
             rule_set.push_back(Rule {
                 postfix: vec![
                     &env,
@@ -344,22 +363,41 @@ mod tests {
                     cmp(),
                     Node::And,
                     cmp(),
-                    Node::Compare(Op::Lt, Indicator::Sma(20), Indicator::Low(20)),
+                    Node::Compare(Op::Lt, Indicator::Sma(n), Indicator::Low(n)),
                     Node::And,
                     Node::And,
                 ],
                 target: 0,
             });
         }
-        rule_set.push_back(Rule {
-            postfix: vec![
-                &env,
-                Node::Compare(Op::Ge, Indicator::Price, Indicator::Constant(0)),
-            ],
-            target: 10000,
-        });
+        if stress_window > 0 {
+            for (op, target) in [(Op::Gt, 0), (Op::Le, 10000)] {
+                let n = stress_window;
+                rule_set.push_back(Rule {
+                    postfix: vec![
+                        &env,
+                        Node::Compare(Op::Ge, Indicator::Sma(n), Indicator::Low(n)),
+                        Node::Compare(Op::Ge, Indicator::High(n), Indicator::Sma(n)),
+                        Node::And,
+                        Node::Compare(Op::Ge, Indicator::Sma(n), Indicator::Low(n)),
+                        Node::And,
+                        Node::Compare(op, Indicator::Position, Indicator::Constant(5000)),
+                        Node::And,
+                    ],
+                    target,
+                });
+            }
+        } else {
+            rule_set.push_back(Rule {
+                postfix: vec![
+                    &env,
+                    Node::Compare(Op::Ge, Indicator::Price, Indicator::Constant(0)),
+                ],
+                target: 10000,
+            });
+        }
         let rules = Strategy {
-            fee_bps: 0,
+            fee_bps: if stress_window > 0 { 200 } else { 0 },
             min_trade_bps: 0,
             cooldown_ticks: 0,
             rules: rule_set,
@@ -389,11 +427,21 @@ mod tests {
         assert!(client
             .try_refute(&id, &attacker, &vec![&env, -301])
             .is_err());
-        let expected = run(&client.claim_status(&id).unwrap(), &path).max_drawdown_bps;
+        let replay = run(&client.claim_status(&id).unwrap(), &path);
+        if stress_window > 0 {
+            assert!(replay
+                .trace
+                .windows(2)
+                .all(|pair| pair[1].fees > pair[0].fees));
+        }
+        let expected = replay.max_drawdown_bps;
         let winner = if self_refute { &author } else { &attacker };
         assert_eq!(client.refute(&id, winner, &path), expected);
         if wasm {
-            std::println!("refute resources: {:#?}", env.cost_estimate().resources());
+            std::println!(
+                "window={stress_window} refute resources: {:#?}",
+                env.cost_estimate().resources()
+            );
         }
         assert_eq!(
             token::Client::new(&env, &token).balance(&attacker),
@@ -419,19 +467,20 @@ mod tests {
     }
     #[test]
     fn stake_refutation_and_double_refutation() {
-        exercise(false, false, false);
+        exercise(false, false, false, 0);
     }
     #[test]
     fn self_refutation_returns_stake() {
-        exercise(false, true, false);
+        exercise(false, true, false, 0);
     }
     #[test]
     fn expiry_returns_stake_once() {
-        exercise(false, false, true);
+        exercise(false, false, true, 0);
     }
     #[test]
     #[ignore = "build core Wasm first: stellar contract build"]
     fn wasm_money_path_resources() {
-        exercise(true, false, false);
+        exercise(true, false, false, 1);
+        exercise(true, false, false, 20);
     }
 }
