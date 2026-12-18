@@ -12,7 +12,7 @@
 
 > **Status honesty note.** This README describes the intended design and the hackathon scope. Items are marked `[ ]` (planned) or `[x]` (done). Update the checkboxes as you build. Anything in **"Assumptions to verify"** has not been confirmed on Testnet.
 
-> **Current implementation:** The G2 stress matrix and G3 Testnet money path passed with the limits and synthetic calibration described in [docs/STATUS.md](docs/STATUS.md). The replay and core remain prototypes needing broader validation; the application is not implemented. The setup and demo commands below describe the planned application and are not yet runnable.
+> **Current implementation:** The G2 stress matrix and G3 Testnet money path passed. A later real-recorder demonstration used **short-window demo calibration** with a keeper outage in its history; see [docs/STATUS.md](docs/STATUS.md). The replay and core remain prototypes needing broader validation; the application is not implemented. The setup and demo commands below describe the planned application and are not yet runnable.
 >
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
@@ -187,7 +187,7 @@ Deliberately tiny so that it is deterministic, cheap to replay inside Soroban's 
 
 > Implementation status: the shared crate is an incomplete prototype. Its integer share scale, transaction fee handling, warm-up normalization, and rounding need further validation against the full specification before they can judge claims. No on-chain/off-chain equivalence has been established.
 
-The G2 stress cases use 24 steps, four rules, four comparisons per rule, maximum condition depth, 200 bps trading fees and a verified trade on every tick. They use a **synthetic mock recorder**. A Testnet simulation with the real XLM SAC estimated 19,798,919 instructions. Compiled-Wasm tests using the actual native SAC in a local Testnet-configured ledger observed at most 19,325,373 instructions and 1,435,551 bytes of memory. Both are below the agreed 50% transaction-limit thresholds. This is a stress matrix, not a proof over every input; rerun it after contract or network changes.
+The G2 stress cases use 24 steps, four rules, four comparisons per rule, maximum condition depth, 200 bps trading fees and a verified trade on every tick. They use a **synthetic mock recorder**. A Testnet simulation of the preceding core with the real XLM SAC estimated 19,798,919 instructions. Compiled-Wasm tests of the ABI candidate using the actual native SAC in a local Testnet-configured ledger observed at most 19,336,985 instructions and 1,437,641 bytes of memory. Both are below the agreed 50% transaction-limit thresholds. This is a stress matrix, not a proof over every input; rerun it after contract or network changes.
 
 An earlier optimized core Wasm measured 23,225 bytes; its simulated missing-claim lookup used 578,234 instructions. An older replay-only synthetic probe gave finite-difference estimates of about 34,573 instructions per step without rules and 550,592 per added rule over 24 steps; these are not upper bounds for the current money path.
 

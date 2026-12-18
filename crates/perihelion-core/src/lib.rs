@@ -120,10 +120,26 @@ pub struct Claim {
     pub path: Vec<i32>,
 }
 #[contracttype]
+#[derive(Clone)]
+pub struct TraceTick {
+    pub price: i128,
+    pub equity: i128,
+    pub position: u32,
+    pub fees: i128,
+    pub drawdown_bps: u32,
+}
+#[contracttype]
+#[derive(Clone)]
+pub struct Preview {
+    pub max_drawdown_bps: u32,
+    pub trace: Vec<TraceTick>,
+}
+#[contracttype]
 enum Key {
     Recorder,
     Token,
     Treasury,
+    Window,
     Next,
     Claim(u64),
 }
@@ -196,7 +212,13 @@ fn run(c: &Claim, path: &Vec<i32>) -> engine::Replay {
 pub struct PerihelionCore;
 #[contractimpl]
 impl PerihelionCore {
-    pub fn __constructor(env: Env, recorder: Address, token: Address, treasury: Address) {
+    pub fn __constructor(
+        env: Env,
+        recorder: Address,
+        token: Address,
+        treasury: Address,
+        window: u32,
+    ) {
         let network = env.crypto().sha256(&Bytes::from_slice(
             &env,
             b"Test SDF Network ; September 2015",
@@ -209,9 +231,11 @@ impl PerihelionCore {
             token == Address::from_str(&env, TESTNET_NATIVE_SAC),
             "unsupported stake token"
         );
+        assert!((2..=288).contains(&window), "invalid calibration window");
         env.storage().instance().set(&Key::Recorder, &recorder);
         env.storage().instance().set(&Key::Token, &token);
         env.storage().instance().set(&Key::Treasury, &treasury);
+        env.storage().instance().set(&Key::Window, &window);
     }
     pub fn commit_claim(
         env: Env,
@@ -236,11 +260,13 @@ impl PerihelionCore {
         );
         let recorder: Address = env.storage().instance().get(&Key::Recorder).unwrap();
         let ticks = RecorderClient::new(&env, &recorder).ticks();
-        assert!(ticks.len() >= 144);
+        let window: u32 = env.storage().instance().get(&Key::Window).unwrap();
+        assert!(ticks.len() >= window);
         let mut max_move = 0_i128;
-        let mut prev = ticks.get(0).unwrap();
+        let first = ticks.len() - window;
+        let mut prev = ticks.get(first).unwrap();
         assert!(prev.price > 0);
-        for i in 1..ticks.len() {
+        for i in first + 1..ticks.len() {
             let tick = ticks.get(i).unwrap();
             assert!(tick.price > 0 && tick.timestamp > prev.timestamp);
             let delta = tick
@@ -259,7 +285,7 @@ impl PerihelionCore {
         let step_cap = u32::try_from(max_move.checked_mul(i128::from(params.k)).unwrap()).unwrap();
         assert!(step_cap < 10000);
         let mut warmup = Vec::new(&env);
-        for i in ticks.len() - 20..ticks.len() {
+        for i in ticks.len() - ticks.len().min(20)..ticks.len() {
             let p = ticks.get(i).unwrap().price;
             warmup.push_back(p.checked_mul(10000).unwrap() / prev.price);
         }
@@ -356,6 +382,53 @@ impl PerihelionCore {
     }
     pub fn claim_status(env: Env, id: u64) -> Option<Claim> {
         env.storage().persistent().get(&Key::Claim(id))
+    }
+    /// Replays without changing claim state or transferring funds.
+    pub fn preview(env: Env, id: u64, path: Vec<i32>) -> Preview {
+        let claim: Claim = env
+            .storage()
+            .persistent()
+            .get(&Key::Claim(id))
+            .expect("unknown claim");
+        let replay = run(&claim, &path);
+        let mut trace = Vec::new(&env);
+        for tick in replay.trace {
+            trace.push_back(TraceTick {
+                price: tick.price,
+                equity: tick.equity,
+                position: tick.position,
+                fees: tick.fees,
+                drawdown_bps: tick.drawdown_bps,
+            });
+        }
+        Preview {
+            max_drawdown_bps: replay.max_drawdown_bps,
+            trace,
+        }
+    }
+    /// Scans up to `limit` claim IDs starting at `start`; callers advance by
+    /// the scanned ID range, not by the number of returned refutations.
+    pub fn hall_of_breaks(env: Env, start: u64, limit: u32) -> Vec<(u64, Claim)> {
+        assert!(limit > 0 && limit <= 50);
+        let next: u64 = env.storage().instance().get(&Key::Next).unwrap_or(0);
+        let end = start.saturating_add(u64::from(limit)).min(next);
+        let mut out = Vec::new(&env);
+        for id in start..end {
+            if let Some(claim) = env.storage().persistent().get::<_, Claim>(&Key::Claim(id)) {
+                if claim.status == Status::Refuted {
+                    out.push_back((id, claim));
+                }
+            }
+        }
+        out
+    }
+    /// Permissionless TTL extension for active claims and retained break paths.
+    pub fn keep_alive(env: Env, id: u64) {
+        let key = Key::Claim(id);
+        let claim: Claim = env.storage().persistent().get(&key).expect("unknown claim");
+        assert!(claim.status == Status::Live || claim.status == Status::Refuted);
+        env.storage().persistent().extend_ttl(&key, 120960, 241920);
+        env.storage().instance().extend_ttl(120960, 241920);
     }
 }
 
@@ -510,9 +583,9 @@ mod tests {
                 "/../../target/wasm32v1-none/release/perihelion_core.wasm"
             ))
             .expect("build core Wasm first");
-            env.register(bytes.as_slice(), (&recorder, &token, &treasury))
+            env.register(bytes.as_slice(), (&recorder, &token, &treasury, 144_u32))
         } else {
-            env.register(PerihelionCore, (&recorder, &token, &treasury))
+            env.register(PerihelionCore, (&recorder, &token, &treasury, 144_u32))
         };
         let client = PerihelionCoreClient::new(&env, &core);
         let mut rule_set = Vec::new(&env);
@@ -607,6 +680,42 @@ mod tests {
             token::Client::new(&env, &token).balance(&author),
             base - MIN_STAKE
         );
+        if wasm && stress_window == 1 && kind == 0 {
+            let claim = client.claim_status(&id).unwrap();
+            let mut seed = 0x12_34_56_78_u32;
+            for _ in 0..30 {
+                let mut path = Vec::new(&env);
+                for _ in 0..12 {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let step = (seed % 250 + 1) as i32;
+                    path.push_back(-step);
+                    path.push_back(step);
+                }
+                let native = run(&claim, &path);
+                let wasm = client.preview(&id, &path);
+                assert_eq!(wasm.max_drawdown_bps, native.max_drawdown_bps);
+                assert_eq!(wasm.trace.len() as usize, native.trace.len());
+                for (onchain, expected) in wasm.trace.iter().zip(native.trace.iter()) {
+                    assert_eq!(
+                        (
+                            onchain.price,
+                            onchain.equity,
+                            onchain.position,
+                            onchain.fees,
+                            onchain.drawdown_bps
+                        ),
+                        (
+                            expected.price,
+                            expected.equity,
+                            expected.position,
+                            expected.fees,
+                            expected.drawdown_bps
+                        )
+                    );
+                }
+            }
+            std::println!("local native/Wasm equivalence: 30/30 traces matched (one strategy)");
+        }
         if expiry {
             assert!(client.try_settle_expiry(&id).is_err());
             env.ledger().set_timestamp(1143 + 3600);
@@ -681,6 +790,11 @@ mod tests {
                     Status::Refuted
                 }
         );
+        let breaks = client.hall_of_breaks(&0, &50);
+        assert_eq!(breaks.len(), if self_refute { 0 } else { 1 });
+        if !self_refute {
+            client.keep_alive(&id);
+        }
     }
     #[test]
     fn stake_refutation_and_double_refutation() {
@@ -710,7 +824,7 @@ mod tests {
         let treasury = Address::generate(&env);
         let token = Address::from_str(&env, TESTNET_NATIVE_SAC);
         let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            env.register(PerihelionCore, (&recorder, &token, &treasury))
+            env.register(PerihelionCore, (&recorder, &token, &treasury, 144_u32))
         }));
         assert!(failed.is_err());
         let network = env.crypto().sha256(&Bytes::from_slice(
@@ -720,7 +834,10 @@ mod tests {
         env.ledger().set_network_id(network.to_array());
         let wrong_token = Address::generate(&env);
         let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            env.register(PerihelionCore, (&recorder, &wrong_token, &treasury))
+            env.register(
+                PerihelionCore,
+                (&recorder, &wrong_token, &treasury, 144_u32),
+            )
         }));
         assert!(failed.is_err());
     }

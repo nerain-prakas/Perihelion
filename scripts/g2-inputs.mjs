@@ -1,7 +1,7 @@
 // Synthetic benchmark inputs. The recorder is a labeled mock, not market data.
 import { writeFileSync } from 'node:fs';
 const n = Number(process.argv[2] || 20);
-if (n !== 1 && n !== 20) throw new Error('window must be 1 or 20');
+if (!Number.isInteger(n) || n < 1 || n > 20) throw new Error('window must be between 1 and 20');
 const cmp = (op, a, b) => ({ Compare: [op, a, b] });
 const sma = { Sma: n };
 const a = () => cmp('Ge', sma, sma);
