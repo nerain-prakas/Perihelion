@@ -77,7 +77,7 @@ fn condition(v: &Json, depth: u8) -> Result<Condition, &'static str> {
         _ => return Err("unknown operator"),
     })
 }
-fn validate(v: &Json) -> Result<(), &'static str> {
+fn validate(v: &Json) -> Result<Strategy, &'static str> {
     let fields = v.as_object().ok_or("invalid strategy")?;
     if fields.len() != 6
         || fields.keys().any(|k| {
@@ -134,7 +134,7 @@ fn validate(v: &Json) -> Result<(), &'static str> {
         &[],
     )
     .map_err(|_| "engine rejected strategy")?;
-    Ok(())
+    Ok(strategy)
 }
 fn main() {
     let mut input = String::new();
@@ -144,12 +144,28 @@ fn main() {
     }
     let result = serde_json::from_str::<Json>(&input)
         .map_err(|_| "invalid JSON")
-        .and_then(|v| validate(&v));
+        .and_then(|v| {
+            if let Some(draft) = v.get("strategy") {
+                let strategy = validate(draft)?;
+                let path = v.get("path").and_then(Json::as_array).ok_or("invalid path")?
+                    .iter().map(|x| x.as_i64().and_then(|n| i32::try_from(n).ok()).ok_or("invalid path"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if path.len() != 24 { return Err("path must contain 24 steps"); }
+                let warmup = v.get("warmup").and_then(Json::as_array).filter(|ticks| ticks.len() == 20)
+                    .ok_or("expected 20 warmup ticks")?
+                    .iter().map(|tick| tick.as_i64().map(i128::from).ok_or("invalid warmup price"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let result = replay(&strategy, &Envelope {path_len:24, step_cap:200, drift_bps:200}, &warmup, &path)
+                    .map_err(|_| "replay rejected path")?;
+                let trace: Vec<_> = result.trace.iter().map(|t| serde_json::json!({"price":t.price.to_string(),"equity":t.equity.to_string(),"position":t.position,"fees":t.fees.to_string(),"drawdown_bps":t.drawdown_bps,"matched_rule":t.matched_rule})).collect();
+                println!("{}", serde_json::json!({"trace":trace,"max_drawdown_bps":result.max_drawdown_bps}));
+            } else { validate(&v)?; println!("valid"); }
+            Ok(())
+        });
     if let Err(error) = result {
         eprintln!("{error}");
         std::process::exit(1)
     }
-    println!("valid");
 }
 
 #[cfg(test)]

@@ -1,0 +1,96 @@
+.draft-workspace {
+  max-width: 90rem;
+  margin: auto;
+  color: #f9eff2;
+}
+.workspace-heading {
+  padding: clamp(2.5rem, 7vw, 6rem) 1.5rem;
+  border: 1px solid #5a425d;
+  border-radius: 1rem;
+  background: linear-gradient(#101021b3, #141222ed), url('/observatory.png') center 58% / cover;
+  text-align: center;
+}
+.workspace-heading p {
+  color: #ffbc97;
+  letter-spacing: .36em;
+}
+.workspace-heading h1, .strategy-panel h2, .duel-breach strong {
+  font-family: Georgia, serif;
+}
+.workspace-heading h1 { font-size: clamp(2.75rem, 7vw, 5rem); margin: .55rem 0; }
+.strategy-panel {
+  padding: clamp(1rem, 4vw, 2.25rem);
+  border: 1px solid #5a425d;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #241b32, #151320 65%);
+}
+.strategy-panel h2 { margin: 0; font-size: 2rem; }
+.strategy-code, .strategy-result { padding: 1rem; border-top: 1px solid #5a425d; }
+.strategy-code summary { cursor: pointer; color: #ffc5a4; }
+.strategy-code pre { overflow: auto; }
+.strategy-result .duel-hud {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  border-radius: .75rem;
+}
+.strategy-result .duel-visual { border-radius: .5rem; min-height: 17rem; }
+.duel-breach {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem;
+  background: #412536;
+  border: 1px solid #c37b78;
+  border-radius: .65rem;
+}
+.duel-breach strong { color: #ffc5a4; font-size: 1.25rem; }
+.duel-breach p { margin: .35rem 0 0; overflow-wrap: anywhere; }
+.site-nav, .sample-strategies { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.site-nav { padding: 1rem clamp(1rem, 5vw, 4rem); border-bottom: 1px solid #5a425d; background: #151320; }
+.site-nav a { color: #e5d6e6; }
+.site-nav a:first-child { margin-right: auto; letter-spacing: .16em; }
+.site-nav a[aria-current] { color: #ffbc97; }
+.page-loader { display: flex; align-items: center; gap: .75rem; padding: 1.15rem; color: #efdbef; }
+.page-loader[role="status"]::before {
+  content: ""; width: 1.35rem; height: 1.35rem; border-radius: 50%;
+  border: 2px solid #5a425d; border-top-color: #ffbc97; animation: page-orbit .85s linear infinite;
+}
+.page-loader[data-page="/market"]::before { border-radius: .2rem; border-color: #79d8e8; animation: page-pulse 1s ease-in-out infinite alternate; }
+.page-loader[data-page="/claims"]::before { border-radius: .2rem; border-top-color: #a99af6; }
+.page-loader[data-page="/docs"]::before { border-style: dotted; }
+.page-loader[data-page="/arena"]::before { border-bottom-color: #79d8e8; }
+@keyframes page-orbit { to { transform: rotate(360deg); } }
+.duel-page {
+  max-width: 100rem;
+  margin: auto;
+  padding: clamp(.75rem, 2vw, 2rem);
+  color: #f9eff2;
+}
+.duel-page-heading { margin-bottom: 1rem; }
+.duel-page-heading h1 { font: clamp(2rem, 5vw, 4rem) Georgia, serif; margin: 0 0 .5rem; }
+.duel-page-heading a { color: #ffc5a4; }
+.duel-page-heading p { margin: .5rem 0; }
+.duel-runway { min-height: 138vh; }
+.duel-sticky { position: sticky; top: .5rem; display: grid; gap: .55rem; }
+.duel-page .duel-hud {
+  grid-template-columns: minmax(0,1fr) minmax(0,4fr) minmax(0,1fr);
+  padding: .75rem;
+  border-radius: .85rem;
+}
+.duel-page .duel-visual { height: clamp(16rem, 50vh, 36rem); border-radius: .5rem; }
+.duel-page .duel-breach { padding: .7rem 1rem; }
+.duel-page .duel-outcome { margin: .25rem 0; }
+@media (max-width: 760px) {
+  .duel-page .duel-hud { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .duel-page .duel-visual { grid-column: 1/-1; grid-row: 1; height: 34vh; min-height: 12rem; }
+  .duel-page .duel-hud h3 { margin: .25rem 0; }
+  .duel-page .duel-hud p { margin: .2rem 0; }
+  .duel-sticky { position: static; }
+}
+@keyframes page-pulse { to { opacity: .35; transform: scale(.75); } }
+@media (prefers-reduced-motion: reduce) { .page-loader[role="status"]::before { animation: none; } }
+@media (max-width: 700px) {
+  .strategy-result .duel-hud { grid-template-columns: minmax(0, 1fr); }
+  .strategy-result .duel-visual { min-height: 13rem; }
+}

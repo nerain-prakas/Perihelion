@@ -56,6 +56,8 @@ pub struct Envelope {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tick {
+    /// Zero-based index of the first matching rule, even if no trade followed.
+    pub matched_rule: Option<usize>,
     pub price: i128,
     pub equity: i128,
     pub position: u32,
@@ -240,9 +242,11 @@ pub fn replay(
             u32::try_from(mul(holdings, BPS)? / equity).map_err(|_| Error::Overflow)?
         };
         let mut target = pos;
-        for rule in &strategy.rules {
+        let mut matched_rule = None;
+        for (index, rule) in strategy.rules.iter().enumerate() {
             if condition(&rule.when, &prices[..=t], pos, 0)? {
                 target = rule.target;
+                matched_rule = Some(index);
                 break;
             }
         }
@@ -290,6 +294,7 @@ pub fn replay(
                 .map_err(|_| Error::Overflow)?
         };
         trace.push(Tick {
+            matched_rule,
             price,
             equity,
             position,

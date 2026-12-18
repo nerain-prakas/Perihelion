@@ -59,15 +59,14 @@ export default function Intro() {
         <canvas ref={canvas} className="arena-canvas" hidden={!live} aria-hidden="true"/>
         <header className="arena-header">
           <span className="hero-stage-label">0{stage + 1} <span>|</span> {name}</span>
-          <nav aria-label="Perihelion"><a href="#workspace">Claims</a><a href="#attack-room">Attack Room</a><span title="Coming soon">Hall of Breaks</span><a href="#how-it-works">Docs</a></nav>
+          <nav aria-label="Perihelion"><a href="/arena">Strategy arena</a><a href="/market">Market ticks</a><a href="/claims">Claims</a><a href="/docs">Docs</a></nav>
         </header>
         <div className="arena-copy"><p className="hero-wordmark">Perihelion</p><h1>{title}</h1><p>{copy}</p></div>
         {stage < 2 && <p className="hero-scroll-cue">Scroll to {stage ? 'reveal the ward' : 'begin the duel'} ↓</p>}
-        {stage === 2 && <div className="hero-actions"><a className="arena-link" href="#workspace">Enter the workspace ↗</a><a className="arena-link" href="#how-it-works">Read how it works</a></div>}
+        {stage === 2 && <div className="hero-actions"><a className="arena-link" href="/arena">Enter the arena ↗</a><a className="arena-link" href="/docs">Read how it works</a></div>}
         <p className="arena-caption">Decorative animation · not a replay result</p>
         <button className="hero-quality" type="button" aria-pressed={low} onClick={() => setLow(v => !v)}>Low graphics</button>
       </div>
     </section>
-    <section className="arena-story" id="how-it-works"><h2>How it works</h2><p>Explore recorded ticks, inspect a claim, and simulate a counterexample against its declared limits.</p><a className="arena-link" href="#workspace">Explore the workspace ↗</a></section>
   </>;
 }

@@ -10,4 +10,5 @@ test('Ollama adapter requires cloud credentials and rejects unrelated hosts', as
   assert.equal(result, 'answer');
   assert.equal(requests[0].url, 'http://127.0.0.1:11434/api/chat');
   assert.equal(requests[0].options.headers.Authorization, undefined);
+  await assert.rejects(() => ollamaChat([{role:'user',content:'hello'}], {baseUrl:'https://ollama.com/api',model:'example',apiKey:'secret',request:async () => ({ok:false,status:402})}), /needs usage credits/);
 });

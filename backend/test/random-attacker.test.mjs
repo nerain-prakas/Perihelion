@@ -16,3 +16,12 @@ test('baseline is reproducible and only reports simulated outcomes', async () =>
   assert.equal(failed.refutation_found, false);
   assert.equal(failed.failed_simulations, 2);
 });
+
+test('zero-cap and odd-length claims produce full valid paths', async () => {
+  const result = await randomSearch({step_cap:0, params:{path_len:9,limit_bps:100}}, async path => {
+    assert.equal(path.length, 9);
+    assert.ok(path.every(step => step === 0));
+    return {max_drawdown_bps:0};
+  }, {calls:1});
+  assert.equal(result.failed_simulations, 0);
+});

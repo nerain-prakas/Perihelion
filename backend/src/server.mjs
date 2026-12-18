@@ -5,6 +5,7 @@ import { config, readContract } from './stellar.mjs';
 import { randomSearch } from './random-attacker.mjs';
 import { compileDraft } from './compiler.mjs';
 import { llmAttack } from './llm-attacker.mjs';
+import { challengeDraft } from './draft-replay.mjs';
 
 export function createServer(read = readContract) {
   return http.createServer(async (req, res) => {
@@ -28,13 +29,28 @@ export function createServer(read = readContract) {
         };
         poll();
         return;
+      } else if (req.method === 'POST' && pathname === '/api/draft/challenge') {
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 65536) { res.writeHead(413).end(JSON.stringify({error:'request too large'})); return; } }
+        let parsed;
+        try { parsed = JSON.parse(body); } catch { res.writeHead(400).end(JSON.stringify({error:'invalid JSON'})); return; }
+        if (!parsed?.strategy || typeof parsed.strategy !== 'object') { res.writeHead(400).end(JSON.stringify({error:'invalid strategy'})); return; }
+        const ticks = await read(config.recorder, 'ticks');
+        try { result = await challengeDraft(parsed.strategy, ticks); }
+        catch (error) { res.writeHead(422).end(JSON.stringify({error:error.message})); return; }
       } else if (req.method === 'POST' && pathname === '/api/compiler') {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 8192) { res.writeHead(413).end(JSON.stringify({error:'request too large'})); return; } }
         let parsed;
         try { parsed = JSON.parse(body); } catch { res.writeHead(400).end(JSON.stringify({error:'invalid JSON'})); return; }
         if (!parsed || typeof parsed.description !== 'string' || !parsed.description.trim() || parsed.description.length > 4000) { res.writeHead(400).end(JSON.stringify({error:'invalid description'})); return; }
-        result = await compileDraft(parsed.description);
+        try { result = await compileDraft(parsed.description); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          const safe = /^(Ollama |Only Ollama|Engine validator unavailable|Engine rejected draft|Draft too large|Invalid strategy description)/.test(message);
+          res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Strategy generation failed. Check the backend logs and Ollama connection.'}));
+          return;
+        }
       } else if (req.method === 'POST' && llmSearch) {
         if (BigInt(llmSearch[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
         const claim = await read(config.core, 'claim_status', ['--id', llmSearch[1]]);
