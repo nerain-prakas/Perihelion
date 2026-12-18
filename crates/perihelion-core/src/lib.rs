@@ -593,6 +593,11 @@ mod tests {
             drift_bps: 200,
             limit_bps: 100,
         };
+        env.ledger().set_timestamp(3000);
+        assert!(client
+            .try_commit_claim(&author, &rules, &params, &MIN_STAKE, &3600)
+            .is_err());
+        env.ledger().set_timestamp(1143);
         assert!(client
             .try_commit_claim(&author, &rules, &params, &(MIN_STAKE - 1), &3600)
             .is_err());
@@ -619,6 +624,14 @@ mod tests {
         assert!(client
             .try_refute(&id, &attacker, &vec![&env, -301])
             .is_err());
+        assert!(client
+            .try_refute(&id, &attacker, &vec![&env, -200, -200])
+            .is_err());
+        let mut too_long = Vec::new(&env);
+        for _ in 0..25 {
+            too_long.push_back(0);
+        }
+        assert!(client.try_refute(&id, &attacker, &too_long).is_err());
         let replay = run(&client.claim_status(&id).unwrap(), &path);
         if stress_window > 0 {
             assert!(replay

@@ -306,6 +306,7 @@ pub fn replay(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::{prop_assert, prop_assert_eq, proptest, test_runner::Config as ProptestConfig};
     fn env() -> Envelope {
         Envelope {
             path_len: 24,
@@ -400,6 +401,115 @@ mod tests {
                 assert_eq!(r, replay(&s, &env(), &[], &[a, b]).unwrap());
                 assert!(r.trace.iter().all(|t| t.position <= 10000 && t.equity >= 0));
             }
+        }
+    }
+
+    #[test]
+    fn indicator_and_comparison_golden_vectors() {
+        let prices = [9800, 9900, 10000, 10200];
+        let cases = [
+            (Value::Price, 10200),
+            (Value::Position, 2500),
+            (Value::Constant(-7), -7),
+            (Value::Sma(3), 10033),
+            (Value::Return(2), 303),
+            (Value::High(3), 10200),
+            (Value::Low(3), 9900),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(value(&input, &prices, 2500), Ok(expected));
+        }
+        for (op, expected) in [
+            (Compare::Lt, false),
+            (Compare::Le, true),
+            (Compare::Gt, false),
+            (Compare::Ge, true),
+        ] {
+            assert_eq!(
+                condition(
+                    &Condition::Compare(op, Value::Price, Value::Constant(10200)),
+                    &prices,
+                    2500,
+                    0
+                ),
+                Ok(expected)
+            );
+        }
+        assert_eq!(value(&Value::Return(1), &[10000, 9999], 0), Ok(-1));
+        let yes = || {
+            Box::new(Condition::Compare(
+                Compare::Gt,
+                Value::Price,
+                Value::Constant(10000),
+            ))
+        };
+        let no = || {
+            Box::new(Condition::Compare(
+                Compare::Lt,
+                Value::Price,
+                Value::Constant(10000),
+            ))
+        };
+        assert_eq!(
+            condition(&Condition::And(yes(), no()), &prices, 2500, 0),
+            Ok(false)
+        );
+        assert_eq!(
+            condition(&Condition::Or(no(), yes()), &prices, 2500, 0),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn fees_and_cooldown_have_golden_trace() {
+        let strategy = Strategy {
+            fee_bps: 100,
+            min_trade_bps: 1,
+            cooldown_ticks: 1,
+            rules: vec![
+                Rule {
+                    when: Condition::Compare(Compare::Ge, Value::Price, Value::Constant(10000)),
+                    target: 10000,
+                },
+                Rule {
+                    when: Condition::Compare(Compare::Lt, Value::Price, Value::Constant(10000)),
+                    target: 0,
+                },
+            ],
+        };
+        let result = replay(&strategy, &env(), &[], &[-100, 102]).unwrap();
+        assert_eq!(result.trace[0].fees, 99_009_900);
+        assert_eq!(result.trace[0].equity, 9_900_990_100);
+        assert_eq!(result.trace[1].equity, 9_801_980_199);
+        assert_eq!(result.trace[1].fees, result.trace[0].fees);
+        assert!(result.trace[1].position > 0);
+        assert!(result.trace.iter().all(|tick| tick.equity > 0));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+        #[test]
+        fn bounded_replays_are_deterministic_and_safe(
+            steps in proptest::collection::vec(-1000i32..=1000, 0..=24),
+            fee in 0u32..=200, target in 0u32..=10000, cooldown in 0u32..=24
+        ) {
+            let strategy = Strategy {fee_bps:fee, min_trade_bps:1, cooldown_ticks:cooldown,
+                rules:vec![Rule {when:Condition::Compare(Compare::Ge, Value::Price, Value::Constant(0)), target}]};
+            let bounds = Envelope { path_len:24, step_cap:1000, drift_bps:10000 };
+            let first = replay(&strategy, &bounds, &[], &steps);
+            let second = replay(&strategy, &bounds, &[], &steps);
+            prop_assert_eq!(&first, &second);
+            prop_assert!(!matches!(first, Err(Error::Overflow)));
+            if let Ok(result) = first {
+                prop_assert!(result.trace.iter().all(|tick| tick.position <= 10000 && tick.equity >= 0 && tick.drawdown_bps <= 10000));
+            }
+        }
+
+        #[test]
+        fn payout_conserves_stake(stake in 1i128..=1_000_000_000_000, fee in 0u32..=10000) {
+            let (reward, protocol_fee) = payout(stake, fee).unwrap();
+            prop_assert_eq!(reward + protocol_fee, stake);
+            prop_assert!(reward >= 0 && protocol_fee >= 0);
         }
     }
 }
