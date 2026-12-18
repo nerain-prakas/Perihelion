@@ -1,0 +1,6 @@
+{
+  "name": "perihelion-backend",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node src/server.mjs", "indexer": "node src/indexer.mjs", "search": "node src/search.mjs", "test": "node --test" }
+}

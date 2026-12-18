@@ -1,0 +1,88 @@
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { config, readContract } from './stellar.mjs';
+import { randomSearch } from './random-attacker.mjs';
+import { compileDraft } from './compiler.mjs';
+import { llmAttack } from './llm-attacker.mjs';
+
+export function createServer(read = readContract) {
+  return http.createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    const url = new URL(req.url, 'http://localhost');
+    const pathname = url.pathname;
+    try {
+      if (req.method === 'POST' && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) { res.writeHead(415).end(JSON.stringify({error:'JSON content type required'})); return; }
+      let result;
+      const preview = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/preview$/);
+      const search = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/search$/);
+      const llmSearch = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/llm-search$/);
+      if (req.method === 'GET' && pathname === '/api/events') {
+        res.writeHead(200, {'Content-Type':'text/event-stream', 'Cache-Control':'no-cache', 'Connection':'keep-alive'});
+        let closed = false, timer;
+        req.on('close', () => { closed = true; clearTimeout(timer); });
+        const poll = async () => {
+          try { const ticks = await read(config.recorder, 'ticks'); if (!closed) res.write(`event: ticks\ndata: ${JSON.stringify({source:'real recorder', ticks})}\n\n`); }
+          catch { if (!closed) res.write('event: error\ndata: {"error":"Testnet read failed"}\n\n'); }
+          if (!closed) timer = setTimeout(poll, 30000);
+        };
+        poll();
+        return;
+      } else if (req.method === 'POST' && pathname === '/api/compiler') {
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 8192) { res.writeHead(413).end(JSON.stringify({error:'request too large'})); return; } }
+        let parsed;
+        try { parsed = JSON.parse(body); } catch { res.writeHead(400).end(JSON.stringify({error:'invalid JSON'})); return; }
+        if (!parsed || typeof parsed.description !== 'string' || !parsed.description.trim() || parsed.description.length > 4000) { res.writeHead(400).end(JSON.stringify({error:'invalid description'})); return; }
+        result = await compileDraft(parsed.description);
+      } else if (req.method === 'POST' && llmSearch) {
+        if (BigInt(llmSearch[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
+        const claim = await read(config.core, 'claim_status', ['--id', llmSearch[1]]);
+        if (!claim) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
+        if (claim.status !== 'Live' || !/^\d+$/.test(String(claim.expires)) || BigInt(claim.expires) <= BigInt(Math.floor(Date.now() / 1000))) { res.writeHead(409).end(JSON.stringify({error:'claim is not live'})); return; }
+        result = await llmAttack(claim, path => read(config.core, 'preview', ['--id', llmSearch[1], '--path', JSON.stringify(path)]));
+      } else if (req.method === 'POST' && search) {
+        if (BigInt(search[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 8192) { res.writeHead(413).end(JSON.stringify({error:'request too large'})); return; } }
+        let parsed;
+        try { parsed = JSON.parse(body); } catch { res.writeHead(400).end(JSON.stringify({error:'invalid JSON'})); return; }
+        if (!parsed || !Number.isInteger(parsed.seed) || parsed.seed < 0 || parsed.seed > 0xffffffff || !Number.isInteger(parsed.calls) || parsed.calls < 1 || parsed.calls > 10) { res.writeHead(400).end(JSON.stringify({error:'invalid search parameters'})); return; }
+        const claim = await read(config.core, 'claim_status', ['--id', search[1]]);
+        if (!claim) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
+        if (claim.status !== 'Live') { res.writeHead(409).end(JSON.stringify({error:'claim is not live'})); return; }
+        if (!/^\d+$/.test(String(claim.expires)) || BigInt(claim.expires) <= BigInt(Math.floor(Date.now() / 1000))) { res.writeHead(409).end(JSON.stringify({error:'claim is expired or has invalid expiry'})); return; }
+        result = await randomSearch(claim, path => read(config.core, 'preview', ['--id', search[1], '--path', JSON.stringify(path)]), parsed);
+      } else if (req.method === 'POST' && preview) {
+        if (BigInt(preview[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
+        let body = '';
+        for await (const chunk of req) { body += chunk; if (body.length > 8192) { res.writeHead(413).end(JSON.stringify({error:'request too large'})); return; } }
+        let parsed;
+        try { parsed = JSON.parse(body); } catch { res.writeHead(400).end(JSON.stringify({error:'invalid JSON'})); return; }
+        if (!parsed || !Array.isArray(parsed.path) || parsed.path.length > 24 || parsed.path.some(v => !Number.isInteger(v) || v < -2147483648 || v > 2147483647)) { res.writeHead(400).end(JSON.stringify({error:'invalid path'})); return; }
+        result = await read(config.core, 'preview', ['--id', preview[1], '--path', JSON.stringify(parsed.path)]);
+      } else if (req.method !== 'GET') { res.writeHead(405).end(JSON.stringify({error:'method not allowed'})); return; }
+      else if (pathname === '/api/health') result = {network:'testnet', status:'ok'};
+      else if (pathname === '/api/ticks') result = {source:'real recorder', ticks:await read(config.recorder, 'ticks')};
+      else if (pathname === '/api/hall') {
+        const start = url.searchParams.get('start') ?? '0', limit = url.searchParams.get('limit') ?? '20';
+        if (!/^(0|[1-9]\d{0,19})$/.test(start) || BigInt(start) > 18446744073709551615n || !/^[1-9]\d?$/.test(limit) || Number(limit) > 50) { res.writeHead(400).end(JSON.stringify({error:'invalid pagination'})); return; }
+        result = {start, scanned:Number(limit), claims:await read(config.core, 'hall_of_breaks', ['--start', start, '--limit', limit])};
+      } else if (/^\/api\/claims\/(0|[1-9]\d{0,19})$/.test(pathname)) {
+        const id = pathname.slice('/api/claims/'.length);
+        if (BigInt(id) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
+        result = await read(config.core, 'claim_status', ['--id', id]);
+        if (result === null) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
+      } else { res.writeHead(404).end(JSON.stringify({error:'not found'})); return; }
+      res.writeHead(200).end(JSON.stringify(result));
+    } catch {
+      res.writeHead(502).end(JSON.stringify({error:'Testnet read failed'}));
+    }
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const port = Number(process.env.PORT || 3001);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
+  createServer().listen(port, '127.0.0.1', () => console.log(`Perihelion Testnet API listening on 127.0.0.1:${port}`));
+}

@@ -1,0 +1,3 @@
+# Duel mapping
+
+The replay HUD uses the Testnet contract `preview` response and candidate path; it never submits a transaction. The first trace row is the initial state; each subsequent row corresponds to the preceding candidate path step. The proposed step is shown in basis points; cumulative fees, position, equity, and drawdown are the exact preview fields. The ward is marked breached only when that tick's drawdown exceeds the claim limit. A breach in simulation is not a refutation transaction or payout. The contract does not return a rule identifier, so the HUD does not invent one. The landing animation is decorative and unrelated to the replay.

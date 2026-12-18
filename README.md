@@ -409,6 +409,8 @@ perihelion/
 
 > Commands are indicative. Exact flags and output paths depend on your Stellar CLI and SDK versions. Pin versions on day one.
 
+The current partial 2D preview can be started with `npm install --prefix frontend`, `cargo build -p perihelion-engine --example validate_strategy`, `npm run dev --prefix backend`, and `npm run dev --prefix frontend`. It can read ticks and claims, run the random preview baseline, and request an engine-validated draft. It cannot stake, sign transactions, run an LLM attacker, or complete the demo flow. The backend currently uses the locally installed `.tools/stellar/stellar.exe` and binds to localhost.
+
 ### Prerequisites
 
 - Rust (stable) plus the Soroban/WASM target required by your Stellar CLI version
@@ -501,6 +503,11 @@ Create `.env` files from `.env.example` in `backend/` and `frontend/`.
 | `LLM_API_KEY` | backend | API key for the agents |
 | `LLM_MODEL` | backend | Model name |
 | `DATABASE_URL` | backend | SQLite/Postgres connection |
+| `OLLAMA_BASE_URL` | backend | Ollama API base URL; cloud: `https://ollama.com/api`, or local: `http://127.0.0.1:11434/api` |
+| `OLLAMA_MODEL` | backend | Ollama model name available to your account or local server |
+| `OLLAMA_API_KEY` | backend | Ollama Cloud key; leave blank for local inference |
+
+Only the Ollama variables are used by the current draft adapter; the older `LLM_*` variables above describe planned configuration. Copy `backend/.env.example` to `backend/.env`, configure the model and (for cloud) key locally, then restart the API. Ollama Cloud may charge usage credits and does not currently support structured outputs; drafts are parsed and checked by the Rust engine, and require human review. Local Ollama needs a downloaded model. No key belongs in the frontend or Git.
 
 **Never commit secrets.** Use Testnet keys only.
 

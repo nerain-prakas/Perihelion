@@ -1,0 +1,10 @@
+import { config, readContract } from './stellar.mjs';
+import { randomSearch } from './random-attacker.mjs';
+const [id, seed = '1', calls = '10'] = process.argv.slice(2);
+if (!id || !/^(0|[1-9]\d{0,19})$/.test(id) || BigInt(id) > 18446744073709551615n) throw new Error('Supply a valid claim ID');
+const claim = await readContract(config.core, 'claim_status', ['--id', id]);
+if (!claim) throw new Error('Claim not found');
+if (claim.status !== 'Live') throw new Error('Claim is not live');
+if (!/^\d+$/.test(String(claim.expires)) || BigInt(claim.expires) <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('Claim is expired or has invalid expiry');
+const result = await randomSearch(claim, path => readContract(config.core, 'preview', ['--id', id, '--path', JSON.stringify(path)]), {seed:Number(seed), calls:Number(calls)});
+console.log(JSON.stringify(result));

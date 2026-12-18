@@ -44,6 +44,7 @@ node_modules/
 target/
 test_snapshots/
 graphify-out/
+backend/data/
 jspm_packages/
 
 # Snowpack dependency directory (https://snowpack.dev/)

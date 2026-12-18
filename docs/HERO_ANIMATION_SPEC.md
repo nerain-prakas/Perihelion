@@ -1,0 +1,19 @@
+# Hero animation spec
+
+Use one sticky hero with 180 viewport-height units of scroll travel (140 on narrow screens). Normalize native scroll to 0–1 and reverse the entire sequence when scrolling up. The reference is a still storyboard, so duration below is scroll distance. For a repeatable QA run, traverse the hero in six seconds. Keep the observatory matte painting and stage all headline text above the effects. The decorative label stays visible.
+
+| Scroll | Storyboard frame and composition | Motion and easing | Copy and controls |
+| --- | --- | --- | --- |
+| 0.00–0.33 | **01 | Approach.** Wide shot. Two small bots grounded at opposite lower corners, warm left and cyan right. Ring eyes and energy capes sit against the planet and ruined arches. Center title, underlined counter at upper left and app navigation at upper right. | 59 vh desktop / 46 vh mobile, about 2 s in QA. Gentle camera push with eased endpoints. Small idle movement. Cape trails stream outward and taper. | **Every claim has a counterpart.** Strategies make promises. Challenger agents put them to the test. Scroll cue. |
+| 0.33–0.66 | **02 | Clash.** Bots lean inward with arms extended. Orange and cyan ribbons meet at center below the title. Layers show core flash, flare streaks, sparks and an expanding reflected floor wave. | 59 vh desktop / 46 vh mobile, about 2 s in QA. Ease in to lunge and cast. Impact peaks around 0.50, followed by a short damped shake and camera pullback. Glyph ring brightens and fades. | **Conviction meets counterexample.** Attackers search for the path that breaks the limit. |
+| 0.66–1.00 | **03 | Reveal.** The clash widens into a tilted amber-to-cyan ellipse across the stage, with clear space around the title and controls. Bots settle at the edges with steady ring eyes. | 61 vh desktop / 48 vh mobile, about 2 s in QA. Ease out from impact, then rotate the orbit slowly. Fade in the two links after 0.72. | **Survive the challenge. Earn the proof.** A claim is only as strong as what failed to break it. **Enter the workspace** and **Read how it works**. |
+
+Navigation labels are Claims, Attack Room, Hall of Breaks and Docs. Link only to verified destinations. Mark unavailable destinations clearly in the prototype until a route exists. Check normal text against its backdrop at 4.5:1 and qualifying large text at 3:1. Keep keyboard navigation and visible focus.
+
+Layer the matte painting, haze and small foreground dust behind the original Three.js bots. Use molded panels, emissive trim and ring eyes before considering a new licensed or original GLB. Use layered additive ribbons with phase-shifted vertex motion, a floor wave plus sparks at impact, and a gradient orbit shader. Simulate reflected light with a floor-local effect. Apply threshold bloom to emissive elements in desktop high quality. Make low quality available and disable bloom on mobile. Keep gameplay and replay code outside the hero changes.
+
+Reduced motion and WebGL failure use three static stills with stage-specific copy and short opacity-only transitions. Keep navigation available with no canvas. Review all three desktop checkpoints at 0.15, 0.50 and 0.85 side by side against the matching storyboard panels. Also capture a narrow mobile viewport and reduced-motion mode. Check forward and backward scrubbing, no-WebGL, keyboard navigation and the existing workspace and duel routes.
+
+Performance target is 60 fps (16.7 ms per frame) at 1080p on a representative midrange laptop. Cap desktop DPR at 1.5 and mobile/low at 1. Budget up to 60 scene draw calls and 256 desktop / 80 mobile particles. Pause offscreen and when the tab is hidden. Dispose owned GPU resources on unmount. Report device, viewport, quality, median fps and 95th-percentile frame time over a scripted six-second scroll, plus raw and gzip production bundle deltas. These are targets pending implementation and measurement.
+
+Status: awaiting approval before implementation.
