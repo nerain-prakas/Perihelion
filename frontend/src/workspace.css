@@ -95,16 +95,13 @@
   .strategy-result .duel-visual { min-height: 13rem; }
 }
 .duel-table tr[aria-current="step"] { background: #322638; color: #fff2dd; }
-.hall-heading { position: relative; overflow: hidden; min-height: 34rem; text-align: left; background: radial-gradient(ellipse at 70% 35%, #382c50, #101627 60%, #090d1a); display:flex; align-items:flex-start; }
-.hall-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.hall-heading .heading-content { position:relative; z-index:1; max-width:28rem; text-shadow:0 2px 16px #080b16; }
-.hall-heading h1 { background:linear-gradient(90deg,#b6e6fa,#f2d6be); background-clip:text; color:transparent; }
-@media (max-width:700px) { .hall-heading { min-height:30rem; } .hall-canvas { top:7rem; height:calc(100% - 7rem); } }
-.hall-heading { min-height:calc(100vh - 10rem); }
-.hall-canvas { pointer-events:auto; touch-action:none; }
-.hall-heading .heading-content { pointer-events:none; }
-.hall-controls { position:absolute; z-index:2; left:clamp(1rem,4vw,3rem); top:16rem; display:flex; flex-wrap:wrap; gap:.5rem; max-width:25rem; }
-.hall-controls button { background:#22283dcc; border:1px solid #72809c; color:#eef3ff; padding:.55rem .8rem; border-radius:.4rem; cursor:pointer; }
-.hall-controls button:hover, .hall-controls button:focus-visible { border-color:#a1e6ff; }
-.hall-controls p { flex-basis:100%; color:#c8cde0; font-size:.8rem; }
-@media(max-width:700px) { .hall-controls { top:14rem; } .hall-heading { min-height:75vh; } .hall-canvas { top:0; height:100%; } }
+.hall-heading { position: relative; overflow: hidden; min-height: calc(100vh - 10rem); text-align: left; background: radial-gradient(ellipse at 72% 28%, #2b2344, #0e1324 58%, #070a14); display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 1.25rem; }
+.hall-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: auto; touch-action: none; }
+.hall-heading .heading-content { position: relative; z-index: 2; max-width: 28rem; text-shadow: 0 2px 16px #080b16; pointer-events: none; }
+.hall-heading h1 { background: linear-gradient(90deg, #b6e6fa, #f2d6be); background-clip: text; color: transparent; }
+.hall-controls { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-width: 28rem; pointer-events: auto; }
+.hall-controls button { background: rgba(20, 26, 44, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(130, 150, 190, 0.45); color: #eef3ff; padding: .45rem .8rem; border-radius: .4rem; cursor: pointer; font-size: .82rem; transition: border-color .15s ease, background .15s ease; }
+.hall-controls button:hover, .hall-controls button:focus-visible { border-color: #a1e6ff; background: rgba(34, 44, 72, 0.9); }
+.hall-controls button[aria-pressed="true"] { border-color: #b882ff; background: rgba(68, 42, 108, 0.85); }
+.hall-controls p { flex-basis: 100%; margin: .25rem 0 0; color: #c8cde0; font-size: .78rem; font-family: monospace; letter-spacing: .04em; text-shadow: 0 1px 8px #080b16; }
+@media (max-width: 700px) { .hall-heading { min-height: 75vh; } .hall-canvas { top: 0; height: 100%; } }
