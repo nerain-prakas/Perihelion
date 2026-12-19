@@ -4,6 +4,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {createBlackHole} from './BlackHoleMesh';
 
 function createStoneTexture(): THREE.CanvasTexture {
   const size = 256;
@@ -357,121 +358,11 @@ export default function HallScene() {
     const particleStream = new THREE.Points(particleGeo, particleMat);
     group.add(particleStream);
 
-    // === Gargantua-style GLSL Black Hole ===
-    const blackHoleGroup = new THREE.Group();
-    blackHoleGroup.position.set(8.2, 6.6, -15.5);
-    scene.add(blackHoleGroup);
-
-    // 1. Event Horizon Sphere
-    const eventHorizon = new THREE.Mesh(
-      new THREE.SphereGeometry(1.12, 36, 28),
-      new THREE.MeshBasicMaterial({color: 0x000000}),
-    );
-    blackHoleGroup.add(eventHorizon);
-
-    // 2. Gravitational Lensing Halo & Photon Ring (billboarded toward camera)
-    const lensingUniforms = {uTime: {value: 0}};
-    const lensingMat = new THREE.ShaderMaterial({
-      uniforms: lensingUniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        varying vec2 vUv;
-        ${NOISE_GLSL}
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float r = length(p);
-          float angle = atan(p.y, p.x);
-
-          // Razor-sharp photon ring around event horizon (r ~ 0.355)
-          float photonRing = exp(-pow((r - 0.355) * 28.0, 2.0)) * 1.45;
-
-          // Gravitationally lensed upper & lower arcs
-          float n = fbm(vec2(angle * 3.0 - uTime * 0.45, r * 6.0));
-          float verticalWeight = pow(abs(p.y) / max(r, 0.001), 1.4);
-          float lensedArc = exp(-pow((r - 0.43) * 8.5, 2.0)) * (0.45 + 0.55 * verticalWeight) * (0.65 + 0.5 * n);
-
-          // Soft outer cosmic glow
-          float outerGlow = exp(-r * 3.2) * 0.32 * step(0.32, r);
-
-          float intensity = (photonRing + lensedArc + outerGlow) * smoothstep(0.31, 0.35, r);
-          vec3 hotCore = vec3(1.0, 0.94, 0.82);
-          vec3 amber = vec3(1.0, 0.62, 0.24);
-          vec3 violet = vec3(0.45, 0.22, 0.78);
-          vec3 col = mix(amber, hotCore, clamp(photonRing, 0.0, 1.0));
-          col = mix(violet, col, smoothstep(0.8, 0.35, r));
-
-          gl_FragColor = vec4(col * intensity, clamp(intensity, 0.0, 1.0));
-        }
-      `,
-    });
-    const lensingPlane = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), lensingMat);
-    blackHoleGroup.add(lensingPlane);
-
-    // 3. Swirling Keplerian Accretion Disk
-    const diskUniforms = {uTime: {value: 0}};
-    const diskMat = new THREE.ShaderMaterial({
-      uniforms: diskUniforms,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        varying vec2 vUv;
-        ${NOISE_GLSL}
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float r = length(p);
-          if (r < 0.26 || r > 1.0) discard;
-
-          float angle = atan(p.y, p.x);
-          // Keplerian differential shear: inner disk orbits faster
-          float speed = 1.4 / pow(r, 1.25);
-          float swirl = angle + uTime * speed + 3.2 / (r + 0.15);
-
-          float bands = fbm(vec2(r * 14.0, swirl * 2.0));
-          float fineStreaks = noise(vec2(r * 32.0, swirl * 4.5));
-          float density = bands * 0.7 + fineStreaks * 0.35;
-
-          float innerFade = smoothstep(0.26, 0.34, r);
-          float outerFade = 1.0 - smoothstep(0.58, 1.0, r);
-
-          // Subtle Doppler beaming (left side brighter/hotter)
-          float doppler = 1.0 + 0.35 * cos(angle + 0.6);
-
-          float alpha = density * innerFade * outerFade * doppler * 1.35;
-          vec3 innerCol = vec3(1.0, 0.95, 0.85);
-          vec3 midCol = vec3(1.0, 0.58, 0.2);
-          vec3 outerCol = vec3(0.52, 0.2, 0.75);
-
-          vec3 col = mix(innerCol, midCol, smoothstep(0.28, 0.55, r));
-          col = mix(col, outerCol, smoothstep(0.55, 0.92, r));
-
-          gl_FragColor = vec4(col * alpha, clamp(alpha, 0.0, 1.0));
-        }
-      `,
-    });
-    const accretionDisk = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 8.6), diskMat);
-    accretionDisk.rotation.x = Math.PI * 0.41;
-    accretionDisk.rotation.y = -0.22;
-    blackHoleGroup.add(accretionDisk);
+    // === Schwarzschild Geodesic-Raymarched Black Hole (Gargantua-style) ===
+    const blackHole = createBlackHole({boundRadius: 5.2, tiltX: 0.28, tiltZ: -0.14});
+    blackHole.mesh.position.set(8.2, 6.6, -15.5);
+    blackHole.mesh.scale.setScalar(0.95);
+    scene.add(blackHole.mesh);
 
     // Subtle perspective grid
     const grid = new THREE.GridHelper(90, 54, 0x353c6b, 0x1a1f3d);
@@ -536,11 +427,9 @@ export default function HallScene() {
           d.mesh.position.y = d.baseY + Math.sin(elapsed * d.speed + d.phase) * 0.14;
           d.mesh.rotation.y += delta * 0.2;
         });
-        lensingUniforms.uTime.value = elapsed;
-        diskUniforms.uTime.value = elapsed;
+        blackHole.update(elapsed);
       }
 
-      lensingPlane.quaternion.copy(camera.quaternion);
       controls.update();
       composer.render();
 
