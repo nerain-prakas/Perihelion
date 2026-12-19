@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, readContract } from './stellar.mjs';
@@ -6,6 +7,13 @@ import { randomSearch } from './random-attacker.mjs';
 import { compileDraft } from './compiler.mjs';
 import { llmAttack } from './llm-attacker.mjs';
 import { challengeDraft } from './draft-replay.mjs';
+
+// Claim 0 on this deployment used the documented post-outage window.
+function labelCalibration(id, claim) {
+  return config.core === 'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW' && String(id) === '0' && claim
+    ? {...claim, calibration_note:'calibration includes a known keeper gap'}
+    : claim;
+}
 
 export function createServer(read = readContract) {
   return http.createServer(async (req, res) => {
@@ -35,9 +43,19 @@ export function createServer(read = readContract) {
         let parsed;
         try { parsed = JSON.parse(body); } catch { res.writeHead(400).end(JSON.stringify({error:'invalid JSON'})); return; }
         if (!parsed?.strategy || typeof parsed.strategy !== 'object') { res.writeHead(400).end(JSON.stringify({error:'invalid strategy'})); return; }
-        const ticks = await read(config.recorder, 'ticks');
+        let ticks;
+        let warmupSource = 'Testnet recorder';
+        try {
+          const index = JSON.parse(await readFile(process.env.TICK_INDEX_FILE || new URL('../data/ticks.json', import.meta.url), 'utf8'));
+          if (index.recorder === config.recorder && Array.isArray(index.ticks) && index.ticks.length >= 20) {
+            ticks = index.ticks;
+            warmupSource = 'Indexed Testnet recorder';
+          }
+        } catch { /* Use the recorder directly when its local index is unavailable. */ }
+        ticks ??= await read(config.recorder, 'ticks');
         try { result = await challengeDraft(parsed.strategy, ticks); }
         catch (error) { res.writeHead(422).end(JSON.stringify({error:error.message})); return; }
+        result.warmup_source = warmupSource;
       } else if (req.method === 'POST' && pathname === '/api/compiler') {
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 8192) { res.writeHead(413).end(JSON.stringify({error:'request too large'})); return; } }
@@ -68,7 +86,14 @@ export function createServer(read = readContract) {
         if (!claim) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
         if (claim.status !== 'Live') { res.writeHead(409).end(JSON.stringify({error:'claim is not live'})); return; }
         if (!/^\d+$/.test(String(claim.expires)) || BigInt(claim.expires) <= BigInt(Math.floor(Date.now() / 1000))) { res.writeHead(409).end(JSON.stringify({error:'claim is expired or has invalid expiry'})); return; }
-        result = await randomSearch(claim, path => read(config.core, 'preview', ['--id', search[1], '--path', JSON.stringify(path)]), parsed);
+        const simulate = path => read(config.core, 'preview', ['--id', search[1], '--path', JSON.stringify(path)]);
+        if (parsed.mode === 'structured') {
+          const candidates = [1, .75, .5, .25, .125].map(fraction => {
+            const step = Math.floor(claim.step_cap * fraction);
+            return [-step, step, 0, 0, 0, 0, 0, 0];
+          });
+          result = await randomSearch(claim, simulate, {...parsed, calls:candidates.length, candidates});
+        } else result = await randomSearch(claim, simulate, parsed);
       } else if (req.method === 'POST' && preview) {
         if (BigInt(preview[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
         let body = '';
@@ -79,15 +104,19 @@ export function createServer(read = readContract) {
         result = await read(config.core, 'preview', ['--id', preview[1], '--path', JSON.stringify(parsed.path)]);
       } else if (req.method !== 'GET') { res.writeHead(405).end(JSON.stringify({error:'method not allowed'})); return; }
       else if (pathname === '/api/health') result = {network:'testnet', status:'ok'};
+      else if (pathname === '/api/deployment') result = {
+        contract:config.core, window:config.core === 'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW' ? 13 : null,
+      };
       else if (pathname === '/api/ticks') result = {source:'real recorder', ticks:await read(config.recorder, 'ticks')};
       else if (pathname === '/api/hall') {
         const start = url.searchParams.get('start') ?? '0', limit = url.searchParams.get('limit') ?? '20';
         if (!/^(0|[1-9]\d{0,19})$/.test(start) || BigInt(start) > 18446744073709551615n || !/^[1-9]\d?$/.test(limit) || Number(limit) > 50) { res.writeHead(400).end(JSON.stringify({error:'invalid pagination'})); return; }
-        result = {start, scanned:Number(limit), claims:await read(config.core, 'hall_of_breaks', ['--start', start, '--limit', limit])};
+        const claims = await read(config.core, 'hall_of_breaks', ['--start', start, '--limit', limit]);
+        result = {start, scanned:Number(limit), claims:claims.map(([id, claim]) => [id, labelCalibration(id, claim)])};
       } else if (/^\/api\/claims\/(0|[1-9]\d{0,19})$/.test(pathname)) {
         const id = pathname.slice('/api/claims/'.length);
         if (BigInt(id) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
-        result = await read(config.core, 'claim_status', ['--id', id]);
+        result = labelCalibration(id, await read(config.core, 'claim_status', ['--id', id]));
         if (result === null) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
       } else { res.writeHead(404).end(JSON.stringify({error:'not found'})); return; }
       res.writeHead(200).end(JSON.stringify(result));

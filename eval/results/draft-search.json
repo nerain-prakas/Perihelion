@@ -1,0 +1,584 @@
+{
+  "source": "Real Testnet recorder warmup and simulated price paths",
+  "seed": 42,
+  "limit_bps": 300,
+  "ticks": [
+    {
+      "price": "11748613250342",
+      "timestamp": 1797619200
+    },
+    {
+      "price": "11728811108208",
+      "timestamp": 1797619500
+    },
+    {
+      "price": "11764205185643",
+      "timestamp": 1797619800
+    },
+    {
+      "price": "11761804784876",
+      "timestamp": 1797620100
+    },
+    {
+      "price": "11780268007594",
+      "timestamp": 1797620400
+    },
+    {
+      "price": "11764978308880",
+      "timestamp": 1797620700
+    },
+    {
+      "price": "11767161760287",
+      "timestamp": 1797621000
+    },
+    {
+      "price": "11748831912300",
+      "timestamp": 1797621300
+    },
+    {
+      "price": "11737861993530",
+      "timestamp": 1797621600
+    },
+    {
+      "price": "11699966236474",
+      "timestamp": 1797621900
+    },
+    {
+      "price": "11703945332505",
+      "timestamp": 1797622200
+    },
+    {
+      "price": "11714664225971",
+      "timestamp": 1797622500
+    },
+    {
+      "price": "11729020667823",
+      "timestamp": 1797622800
+    },
+    {
+      "price": "11736858278060",
+      "timestamp": 1797623100
+    },
+    {
+      "price": "11728336555289",
+      "timestamp": 1797623400
+    },
+    {
+      "price": "11724028529192",
+      "timestamp": 1797623700
+    },
+    {
+      "price": "11731037442555",
+      "timestamp": 1797624000
+    },
+    {
+      "price": "11739197461420",
+      "timestamp": 1797624300
+    },
+    {
+      "price": "11743573728644",
+      "timestamp": 1797624600
+    },
+    {
+      "price": "12029742590565",
+      "timestamp": 1797658500
+    }
+  ],
+  "results": [
+    {
+      "name": "cash",
+      "strategy": {
+        "version": 0,
+        "default": "hold",
+        "fee_bps": 10,
+        "min_trade_bps": 0,
+        "cooldown_ticks": 0,
+        "rules": []
+      },
+      "baseline": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -74,
+            74,
+            -189,
+            189,
+            -68,
+            68,
+            -95,
+            95,
+            -62,
+            62,
+            -33,
+            33,
+            -96,
+            96,
+            -43,
+            43,
+            -90,
+            90,
+            -85,
+            85,
+            -196,
+            196,
+            -7,
+            7
+          ],
+          "drawdown_bps": 0
+        },
+        "refutation_found": false
+      },
+      "structured": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -50,
+            -50,
+            50,
+            50,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "drawdown_bps": 0
+        },
+        "refutation_found": false
+      }
+    },
+    {
+      "name": "long",
+      "strategy": {
+        "version": 0,
+        "default": "hold",
+        "fee_bps": 10,
+        "min_trade_bps": 0,
+        "cooldown_ticks": 0,
+        "rules": [
+          {
+            "when": {
+              "gt": [
+                {
+                  "ind": "price"
+                },
+                {
+                  "const": 0
+                }
+              ]
+            },
+            "target": 10000
+          }
+        ]
+      },
+      "baseline": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -66,
+            66,
+            -69,
+            69,
+            -188,
+            188,
+            -103,
+            103,
+            -166,
+            166,
+            -129,
+            129,
+            -200,
+            200,
+            -51,
+            51,
+            -58,
+            58,
+            -109,
+            109,
+            -68,
+            68,
+            -199,
+            199
+          ],
+          "drawdown_bps": 231
+        },
+        "refutation_found": false
+      },
+      "structured": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ],
+          "drawdown_bps": 1152
+        },
+        "refutation_found": true
+      }
+    },
+    {
+      "name": "momentum",
+      "strategy": {
+        "version": 0,
+        "default": "hold",
+        "fee_bps": 10,
+        "min_trade_bps": 0,
+        "cooldown_ticks": 0,
+        "rules": [
+          {
+            "when": {
+              "gt": [
+                {
+                  "ind": "sma",
+                  "n": 5
+                },
+                {
+                  "ind": "sma",
+                  "n": 10
+                }
+              ]
+            },
+            "target": 5000
+          }
+        ]
+      },
+      "baseline": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -66,
+            66,
+            -69,
+            69,
+            -188,
+            188,
+            -103,
+            103,
+            -166,
+            166,
+            -129,
+            129,
+            -200,
+            200,
+            -51,
+            51,
+            -58,
+            58,
+            -109,
+            109,
+            -68,
+            68,
+            -199,
+            199
+          ],
+          "drawdown_bps": 114
+        },
+        "refutation_found": false
+      },
+      "structured": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ],
+          "drawdown_bps": 584
+        },
+        "refutation_found": true
+      }
+    },
+    {
+      "name": "cooldown",
+      "strategy": {
+        "version": 0,
+        "default": "hold",
+        "fee_bps": 10,
+        "min_trade_bps": 0,
+        "cooldown_ticks": 4,
+        "rules": [
+          {
+            "when": {
+              "gt": [
+                {
+                  "ind": "sma",
+                  "n": 5
+                },
+                {
+                  "ind": "sma",
+                  "n": 10
+                }
+              ]
+            },
+            "target": 5000
+          },
+          {
+            "when": {
+              "lt": [
+                {
+                  "ind": "sma",
+                  "n": 5
+                },
+                {
+                  "ind": "sma",
+                  "n": 10
+                }
+              ]
+            },
+            "target": 0
+          }
+        ]
+      },
+      "baseline": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -154,
+            154,
+            -93,
+            93,
+            -140,
+            140,
+            -39,
+            39,
+            -150,
+            150,
+            -1,
+            1,
+            -80,
+            80,
+            -195,
+            195,
+            -186,
+            186,
+            -69,
+            69,
+            -156,
+            156,
+            -175,
+            175
+          ],
+          "drawdown_bps": 205
+        },
+        "refutation_found": false
+      },
+      "structured": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100
+          ],
+          "drawdown_bps": 398
+        },
+        "refutation_found": true
+      }
+    },
+    {
+      "name": "whipsaw",
+      "strategy": {
+        "version": 0,
+        "default": "hold",
+        "fee_bps": 100,
+        "min_trade_bps": 0,
+        "cooldown_ticks": 0,
+        "rules": [
+          {
+            "when": {
+              "gt": [
+                {
+                  "ind": "ret",
+                  "n": 1
+                },
+                {
+                  "const": 0
+                }
+              ]
+            },
+            "target": 10000
+          },
+          {
+            "when": {
+              "lt": [
+                {
+                  "ind": "ret",
+                  "n": 1
+                },
+                {
+                  "const": 0
+                }
+              ]
+            },
+            "target": 0
+          }
+        ]
+      },
+      "baseline": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            -66,
+            66,
+            -69,
+            69,
+            -188,
+            188,
+            -103,
+            103,
+            -166,
+            166,
+            -129,
+            129,
+            -200,
+            200,
+            -51,
+            51,
+            -58,
+            58,
+            -109,
+            109,
+            -68,
+            68,
+            -199,
+            199
+          ],
+          "drawdown_bps": 3058
+        },
+        "refutation_found": true
+      },
+      "structured": {
+        "seed": 42,
+        "calls": 20,
+        "failed_simulations": 0,
+        "best": {
+          "path": [
+            170,
+            170,
+            -170,
+            -170,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "drawdown_bps": 268
+        },
+        "refutation_found": false
+      }
+    }
+  ]
+}

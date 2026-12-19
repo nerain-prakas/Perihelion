@@ -13,6 +13,7 @@ export default function Intro() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const progress = useRef(0);
   const [stage, setStage] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [low, setLow] = useState(false);
   const [live, setLive] = useState(false);
   const [name, title, copy] = stages[stage];
@@ -38,7 +39,7 @@ export default function Intro() {
     let stop: (() => void) | undefined;
     function start() {
       stop?.();
-      stop = motion.matches ? undefined : mountHero(canvas.current!, () => progress.current, low);
+      stop = motion.matches || paused ? undefined : mountHero(canvas.current!, () => progress.current, low);
       setLive(Boolean(stop));
     }
     start();
@@ -47,7 +48,7 @@ export default function Intro() {
     const surface = canvas.current!;
     surface.addEventListener('webglcontextlost', lost);
     return () => { stop?.(); motion.removeEventListener('change', start); surface.removeEventListener('webglcontextlost', lost); };
-  }, [low]);
+  }, [low, paused]);
 
   return <>
     <section ref={hero} className="arena-hero cinematic-hero" id="top" aria-label="Decorative animated introduction">
@@ -59,13 +60,14 @@ export default function Intro() {
         <canvas ref={canvas} className="arena-canvas" hidden={!live} aria-hidden="true"/>
         <header className="arena-header">
           <span className="hero-stage-label">0{stage + 1} <span>|</span> {name}</span>
-          <nav aria-label="Perihelion"><a href="/arena">Strategy arena</a><a href="/market">Market ticks</a><a href="/claims">Claims</a><a href="/docs">Docs</a></nav>
+          <nav aria-label="Perihelion"><a href="/arena">Strategy arena</a><a href="/market">Market ticks</a><a href="/claims">Claims</a><a href="/hall">Hall of Breaks</a><a href="/docs">Docs</a></nav>
         </header>
-        <div className="arena-copy"><p className="hero-wordmark">Perihelion</p><h1>{title}</h1><p>{copy}</p></div>
+        <div key={name} className="arena-copy"><p className="hero-wordmark">Perihelion</p><h1>{title}</h1><p>{copy}</p></div>
         {stage < 2 && <p className="hero-scroll-cue">Scroll to {stage ? 'reveal the ward' : 'begin the duel'} ↓</p>}
         {stage === 2 && <div className="hero-actions"><a className="arena-link" href="/arena">Enter the arena ↗</a><a className="arena-link" href="/docs">Read how it works</a></div>}
         <p className="arena-caption">Decorative animation · not a replay result</p>
-        <button className="hero-quality" type="button" aria-pressed={low} onClick={() => setLow(v => !v)}>Low graphics</button>
+        <div className="hero-controls"><button className="hero-quality" type="button" aria-pressed={paused} onClick={() => setPaused(v => !v)}>Static artwork</button>
+        <button className="hero-quality" type="button" aria-pressed={low} onClick={() => setLow(v => !v)}>Low graphics</button></div>
       </div>
     </section>
   </>;

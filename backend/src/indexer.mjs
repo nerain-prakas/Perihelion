@@ -32,7 +32,7 @@ export async function updateIndex(file, incoming, recorder = config.recorder) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/ticks.json');
+  const file = process.env.TICK_INDEX_FILE || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/ticks.json');
   async function poll() {
     try { const result = await updateIndex(file, await readContract(config.recorder, 'ticks')); console.log(`Indexed ${result.ticks.length} ticks; ${result.gaps.length} gaps`); }
     catch (error) { console.error(`Tick indexing failed: ${error.message}`); }

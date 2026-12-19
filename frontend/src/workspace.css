@@ -94,3 +94,4 @@
   .strategy-result .duel-hud { grid-template-columns: minmax(0, 1fr); }
   .strategy-result .duel-visual { min-height: 13rem; }
 }
+.duel-table tr[aria-current="step"] { background: #322638; color: #fff2dd; }

@@ -9,6 +9,10 @@ export type DuelRun = {
   cap: number;
   completed: number;
   attempted: number;
+  warmupSource?: string;
+  warmupTimestamp?: number;
+  baseline?: {calls:number; failed_simulations:number; best:null | {drawdown_bps:number}};
+  structured?: {calls:number; failed_simulations:number; best:null | {drawdown_bps:number}};
 };
 
 export default function DuelPage() {
@@ -21,7 +25,9 @@ export default function DuelPage() {
   return <main className="duel-page">
     <header className="duel-page-heading">
       <h1>Duel replay</h1><a href="/arena">Try another strategy ↗</a>
+      {run.warmupTimestamp && <p>Local engine simulation · {run.warmupSource} warmup through {new Date(run.warmupTimestamp * 1000).toISOString().replace('T',' ').slice(0,16)} UTC</p>}
       <p>{run.completed} of {run.attempted} paths replayed · Peak drawdown {(run.replay.max_drawdown_bps / 100).toFixed(2)}%</p>
+      {run.baseline && run.structured && <p>Seeded baseline: {run.baseline.best ? (run.baseline.best.drawdown_bps / 100).toFixed(2) + '% peak drawdown' : 'no successful replay'} ({run.baseline.calls - run.baseline.failed_simulations}/{run.baseline.calls} paths) · Structured challenger: {run.structured.best ? (run.structured.best.drawdown_bps / 100).toFixed(2) + '% peak drawdown' : 'no successful replay'} ({run.structured.calls - run.structured.failed_simulations}/{run.structured.calls} paths)</p>}
       <p>Scroll through the arena to charge the clash. Play or scrub to move through the recorded replay.</p>
     </header>
     <Duel id="" path={run.path} limit={run.limit} cap={run.cap} draftReplay={run.replay} cinematic

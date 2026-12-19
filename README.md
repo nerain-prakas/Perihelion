@@ -12,7 +12,7 @@
 
 > **Status honesty note.** This README describes the intended design and the hackathon scope. Items are marked `[ ]` (planned) or `[x]` (done). Update the checkboxes as you build. Anything in **"Assumptions to verify"** has not been confirmed on Testnet.
 
-> **Current implementation:** The G2 stress matrix and G3 Testnet money path passed. A later real-recorder demonstration used **short-window demo calibration** with a keeper outage in its history; see [docs/STATUS.md](docs/STATUS.md). The replay and core remain prototypes needing broader validation; the application is not implemented. The setup and demo commands below describe the planned application and are not yet runnable.
+> **Current implementation:** The G2 stress matrix and G3 Testnet money path passed. A later real-recorder demonstration used **short-window demo calibration** with a keeper outage in its history; see [docs/STATUS.md](docs/STATUS.md). The browser supports draft replay, claim inspection, and Freighter transaction preparation. Signed website transactions and hosted keeper operation still need verification.
 >
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
@@ -472,13 +472,13 @@ npm run dev --prefix frontend
 
 | Item | Address |
 |---|---|
-| PerihelionCore | `<TBD after deploy>` |
+| PerihelionCore | `CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW` (Testnet, W=13 short-window demo) |
 | Stake token | `<TBD>` |
 | Oracle | see below |
 
 ### Reflector Testnet feeds
 
-The addresses below are listed in [Stellar's oracle documentation](https://developers.stellar.org/docs/data/oracles/oracle-providers#deployed-reflector-public-oracles). On 17 December 2026, a [Testnet transaction](https://stellar.expert/explorer/testnet/tx/850f43494216c058fc9a7fc33fdee7de2671c8cdfef9ba3e0a68a6b872ec5420) called the external feed through the deployed oracle probe and returned an XLM price. The keeper is not implemented.
+The addresses below are listed in [Stellar's oracle documentation](https://developers.stellar.org/docs/data/oracles/oracle-providers#deployed-reflector-public-oracles). On 17 December 2026, a [Testnet transaction](https://stellar.expert/explorer/testnet/tx/850f43494216c058fc9a7fc33fdee7de2671c8cdfef9ba3e0a68a6b872ec5420) called the external feed through the deployed oracle probe and returned an XLM price. The keeper script exists and still needs an always-on host.
 
 | Feed | Address |
 |---|---|
@@ -563,7 +563,7 @@ Results are saved in `eval/results/` with seeds and are reproducible. **If the L
 - [ ] Compiler agent
 - [ ] One LLM attacker and the random baseline
 - [ ] Web app: claims, claim detail, attack room, Hall of Breaks
-- [ ] Two strategy templates
+- [x] Two strategy templates
 - [ ] Tests and the evaluation harness
 
 **Stretch goals**

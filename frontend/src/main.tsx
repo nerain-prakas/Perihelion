@@ -13,7 +13,7 @@ const Workspace = lazy(() => import('./pages/claims'));
 const Intro = lazy(() => import('./Intro'));
 const DuelPage = lazy(() => import('./pages/duel'));
 const path = location.hash === '#workspace' && location.pathname === '/' ? '/arena' : location.pathname;
-const pages = {'/arena':'Strategy arena','/market':'Market ticks','/claims':'Testnet claims','/docs':'How it works'} as const;
+const pages = {'/arena':'Strategy arena','/market':'Market ticks','/claims':'Testnet claims','/hall':'Hall of Breaks','/docs':'How it works'} as const;
 const page = pages[path as keyof typeof pages];
 if (page && location.pathname !== path) history.replaceState(null,'',path);
 

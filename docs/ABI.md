@@ -2,7 +2,7 @@
 
 This interface is frozen for Phase 2. Tell the team before changing any public function, argument, return type or contract type. The generated TypeScript source is in [`bindings/perihelion-core`](../bindings/perihelion-core/). It was generated from the compiled Wasm with Stellar CLI 30.1.0; that CLI generator reports that it is deprecated in favor of the JavaScript SDK CLI.
 
-The current candidate deployment is `CCFBOEFUI5AQTKJMZBY7K7WQXTKLTNBF2MPNIIJSAUOYS66PG3XGLLJ6`, using the existing real recorder `CCFLMKHYV7EVT7Q5FUCOHOTQQ4W6PZP37PZURQ54HYU6KA6SRPYGTS2S` and **short-window demo calibration W=13**. The recorder had a multi-hour keeper outage before this deployment, so the observed window contains a gap and must not be described as a continuous record. This candidate has not itself been used for the real-recorder payout; that payout used the preceding deployment documented in STATUS.md.
+The current deployment is `CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW`, using the existing real recorder `CCFLMKHYV7EVT7Q5FUCOHOTQQ4W6PZP37PZURQ54HYU6KA6SRPYGTS2S` and **short-window demo calibration W=13**. Claim 0 included a known keeper gap and completed an atomic payout. Deployment and transaction evidence are recorded in [STATUS.md](STATUS.md).
 
 The constructor accepts `(recorder, token, treasury, window)`. It requires Testnet, the native XLM SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`, and `2 <= window <= 288`. Claims require at least 1 XLM (10,000,000 stroops); calibration uses the latest `window` recorded ticks. The maximum warm-up is 20 ticks. Claims are limited to 24 path steps, four rules, four comparisons per rule and condition depth three. Duration is at most seven days.
 

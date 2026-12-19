@@ -14,6 +14,9 @@ test('draft challenger returns a deterministic engine trace for the selected pat
   assert.equal(a.warmup_timestamp, 20);
   assert.equal(a.replay.trace[0].matched_rule, 0);
   assert.equal(a.search.calls, 40);
+  assert.equal(a.baseline.calls, 20);
+  assert.equal(a.structured.calls, 20);
+  assert.equal(a.search.best.drawdown_bps, Math.max(a.baseline.best.drawdown_bps, a.structured.best.drawdown_bps));
   await assert.rejects(() => challengeDraft({...strategy, fee_bps:1000}, ticks));
   await assert.rejects(() => challengeDraft(strategy, ticks.slice(1)), /20 valid recorded ticks/);
 });

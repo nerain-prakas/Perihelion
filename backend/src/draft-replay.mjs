@@ -28,8 +28,14 @@ export async function challengeDraft(strategy, ticks) {
   // Exercise trends and reversals at several lengths and magnitudes, then try seeded whipsaws.
   const candidates = [50, 100, 170].flatMap(size => [2, 4, 8, 12].flatMap(length =>
     [-1, 1].map(direction => Array.from({length:24}, (_, i) => i < length ? direction * size : i < length * 2 ? -direction * size : 0))));
-  const search = await randomSearch(claim, steps => replay(strategy, warmup, steps), {seed:42,calls:40,candidates});
+  const simulate = steps => replay(strategy, warmup, steps);
+  const baseline = await randomSearch(claim, simulate, {seed:42,calls:20});
+  const structured = await randomSearch(claim, simulate, {seed:42,calls:20,candidates});
+  const winner = !baseline.best ? structured : !structured.best ? baseline :
+    structured.best.drawdown_bps > baseline.best.drawdown_bps ? structured : baseline;
+  const search = {...winner, calls:baseline.calls + structured.calls,
+    failed_simulations:baseline.failed_simulations + structured.failed_simulations};
   if (!search.best) throw new Error('The replay engine could not simulate this draft.');
   const trace = await replay(strategy, warmup, search.best.path);
-  return {search, replay:trace, limit_bps:300, step_cap:200, warmup_timestamp:Number(latest.timestamp)};
+  return {search, baseline, structured, replay:trace, limit_bps:300, step_cap:200, warmup_timestamp:Number(latest.timestamp)};
 }
