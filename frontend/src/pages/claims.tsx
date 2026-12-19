@@ -1,4 +1,5 @@
 import Duel from '../Duel';
+import HallScene from '../HallScene';
 import {describeCondition, toContractStrategy, type Draft} from '../claimStrategy';
 import {accountFunds, claimClient, connectWallet, friendbot, xlm} from '../claimWallet';
 import type {DuelRun} from './duel';
@@ -188,10 +189,15 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const required = quote ? stake + quote.funds.reserve + quote.funds.liabilities + (quote.fee ?? 0n) : 0n;
   const needsFunding = !!quote && (quote.funds.missing || quote.funds.balance < required || (quote.fee === undefined && quote.funds.balance === required));
   return <Layout content={<LayoutContent role="main"><div className="draft-workspace"><VStack gap={8} padding={8}>
-    <header className="workspace-heading">
+    <header className={page === '/hall' ? 'workspace-heading hall-heading' : 'workspace-heading'}>
+      {page === '/hall' && <HallScene/>}
+      <div className="heading-content">
       <p>PERIHELION</p>
       <Heading level={1}>{({'/arena':'Strategy arena','/market':'Market ticks','/claims':'Testnet claims','/hall':'Hall of Breaks','/docs':'How it works'})[page]}</Heading>
       {page === '/arena' && <Text>Write a strategy or try a sample, then challenge it against simulated price paths.</Text>}
+      {page === '/hall' && <Text>Explore claims challenged on Stellar Testnet.</Text>}
+      {page === '/hall' && <p>3D environment · Interactive archive</p>}
+      </div>
     </header>
     {page === '/market' && <Section><VStack gap={3}><Heading level={2}>Recorded market ticks</Heading><Text type="supporting">The recorder stores a rolling on-chain history. Gaps are possible.</Text>{loadingTicks ? <div className="page-loader" data-page="/market" role="status">Reading recorded prices…</div> : ticks.length ? <><Text>Observations: {ticks.length}</Text><Text>Latest raw price: {ticks[ticks.length-1].price}</Text><Text>Latest timestamp: {new Date(ticks[ticks.length-1].timestamp * 1000).toISOString()}</Text></> : <Text>No ticks loaded.</Text>}</VStack></Section>}
     {page === '/hall' && <section className="strategy-panel">
