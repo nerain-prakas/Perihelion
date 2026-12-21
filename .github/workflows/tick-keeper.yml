@@ -1,0 +1,58 @@
+name: Testnet keeper
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: perihelion-keeper
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Stellar CLI
+        run: |
+          curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP" stellar
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Configure Testnet identity
+        env:
+          KEEPER_IDENTITY_TOML: ${{ secrets.PERIHELION_KEEPER_IDENTITY }}
+        run: |
+          test -n "$KEEPER_IDENTITY_TOML" || { echo 'Missing PERIHELION_KEEPER_IDENTITY secret'; exit 1; }
+          install -d -m 700 "$RUNNER_TEMP/stellar/identity"
+          printf '%s' "$KEEPER_IDENTITY_TOML" > "$RUNNER_TEMP/stellar/identity/perihelion-g1.toml"
+          chmod 600 "$RUNNER_TEMP/stellar/identity/perihelion-g1.toml"
+          echo "STELLAR_CONFIG_DIR=$RUNNER_TEMP/stellar" >> "$GITHUB_ENV"
+      - name: Record a tick
+        id: poke
+        continue-on-error: true
+        run: stellar contract invoke --id CCFLMKHYV7EVT7Q5FUCOHOTQQ4W6PZP37PZURQ54HYU6KA6SRPYGTS2S --source perihelion-g1 --config-dir "$STELLAR_CONFIG_DIR" --network testnet --send yes -- poke
+      - name: Load and update bounded history
+        id: index
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view tick-state >/dev/null 2>&1; then
+            gh release download tick-state --pattern 'ticks-*.json' --dir "$RUNNER_TEMP" || exit 1
+          else
+            gh release create tick-state --title 'Testnet tick snapshots' --notes 'Two rolling snapshots; each retains at most 2000 ticks.'
+          fi
+          node scripts/actions-index.mjs "$RUNNER_TEMP/ticks-a.json" "$RUNNER_TEMP/ticks-b.json"
+      - name: Save snapshot
+        if: always() && steps.index.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -f ticks.json || exit 1
+          if [ $(( $(date -u +%s) / 300 % 2 )) -eq 0 ]; then file=ticks-a.json; else file=ticks-b.json; fi
+          mv ticks.json "$file"
+          gh release upload tick-state "$file" --clobber
+      - name: Report failure
+        if: always() && (steps.poke.outcome == 'failure' || steps.index.outcome == 'failure')
+        run: exit 1

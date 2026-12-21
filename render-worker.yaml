@@ -1,0 +1,18 @@
+services:
+  - type: worker
+    name: perihelion-keeper-indexer
+    runtime: docker
+    plan: 0.5c-512mb
+    region: singapore
+    dockerCommand: node scripts/hosted-worker.mjs
+    disk:
+      name: perihelion-ticks
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PERIHELION_TICK_CONTRACT
+        value: CCFLMKHYV7EVT7Q5FUCOHOTQQ4W6PZP37PZURQ54HYU6KA6SRPYGTS2S
+      - key: TICK_INDEX_FILE
+        value: /var/data/ticks.json
+      - key: KEEPER_IDENTITY_TOML
+        sync: false
