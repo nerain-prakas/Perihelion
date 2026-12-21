@@ -24,10 +24,10 @@ jobs:
           KEEPER_IDENTITY_TOML: ${{ secrets.PERIHELION_KEEPER_IDENTITY }}
         run: |
           test -n "$KEEPER_IDENTITY_TOML" || { echo 'Missing PERIHELION_KEEPER_IDENTITY secret'; exit 1; }
-          install -d -m 700 "$RUNNER_TEMP/stellar/identity"
-          printf '%s' "$KEEPER_IDENTITY_TOML" > "$RUNNER_TEMP/stellar/identity/perihelion-g1.toml"
-          chmod 600 "$RUNNER_TEMP/stellar/identity/perihelion-g1.toml"
-          echo "STELLAR_CONFIG_DIR=$RUNNER_TEMP/stellar" >> "$GITHUB_ENV"
+          install -d -m 700 "$RUNNER_TEMP/stellar-config/identity"
+          printf '%s' "$KEEPER_IDENTITY_TOML" > "$RUNNER_TEMP/stellar-config/identity/perihelion-g1.toml"
+          chmod 600 "$RUNNER_TEMP/stellar-config/identity/perihelion-g1.toml"
+          echo "STELLAR_CONFIG_DIR=$RUNNER_TEMP/stellar-config" >> "$GITHUB_ENV"
       - name: Record a tick
         id: poke
         continue-on-error: true
