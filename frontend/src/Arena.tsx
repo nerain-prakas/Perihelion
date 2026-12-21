@@ -1,9 +1,10 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {mountHero, type ReplayMotion} from './HeroScene';
 
 export default function Arena({duel,cinematic = false}:{duel:ReplayMotion;cinematic?:boolean}) {
   const current = useRef(duel);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [live, setLive] = useState(false);
   current.current = duel;
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -19,6 +20,7 @@ export default function Arena({duel,cinematic = false}:{duel:ReplayMotion;cinema
     function update() {
       stop?.();
       stop = motion.matches ? undefined : mountHero(canvas.current!, () => cinematic ? scroll : .48, false, () => current.current);
+      setLive(Boolean(stop));
     }
     update();
     readScroll();
@@ -34,5 +36,5 @@ export default function Arena({duel,cinematic = false}:{duel:ReplayMotion;cinema
       removeEventListener('resize',readScroll);
     };
   }, [cinematic]);
-  return <canvas ref={canvas} className="duel-canvas" aria-hidden="true"/>;
+  return <canvas ref={canvas} className="duel-canvas" style={{visibility:live ? 'visible' : 'hidden'}} aria-hidden="true"/>;
 }

@@ -6,48 +6,7 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {createBlackHole} from './BlackHoleMesh';
 
-function createStoneTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#8b839c';
-  ctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 1800; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const r = 1 + Math.random() * 3.5;
-    const shade = 110 + Math.floor(Math.random() * 65);
-    ctx.fillStyle = `rgba(${shade}, ${shade - 6}, ${shade + 14}, 0.25)`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.strokeStyle = 'rgba(42, 36, 58, 0.45)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 28; i++) {
-    ctx.beginPath();
-    let x = Math.random() * size;
-    let y = Math.random() * size;
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 4; s++) {
-      x += (Math.random() - 0.5) * 36;
-      y += (Math.random() - 0.5) * 36;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+import {loadSlateMaps} from './slateMaps';
 
 function createGlowTexture(innerColor: string, midColor: string): THREE.CanvasTexture {
   const size = 128;
@@ -92,7 +51,7 @@ const NOISE_GLSL = /* glsl */ `
   }
 `;
 
-export default function HallScene() {
+export default function HallScene({decorative = false}:{decorative?:boolean}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const changeView = useRef<(view: string) => void>(() => {});
   const wireframe = useRef<(value: boolean) => void>(() => {});
@@ -107,7 +66,7 @@ export default function HallScene() {
     } catch {
       return;
     }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, decorative ? 1.5 : 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
 
@@ -119,6 +78,7 @@ export default function HallScene() {
     camera.lookAt(0, 1.4, 0);
 
     const controls = new OrbitControls(camera, element);
+    controls.enabled = !decorative;
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.target.set(0, 1.4, 0);
@@ -161,11 +121,10 @@ export default function HallScene() {
     scene.add(coreAmberLight);
 
     // Materials with procedural stone texture & subtle emissive lift
-    const stoneTex = createStoneTexture();
+    const slate = loadSlateMaps(1.5);
     const stone = new THREE.MeshStandardMaterial({
-      color: 0x9c94ad,
-      map: stoneTex,
-      bumpMap: stoneTex,
+      color: 0xe5d5ce,
+      ...slate,
       bumpScale: 0.06,
       roughness: 0.8,
       metalness: 0.12,
@@ -173,9 +132,8 @@ export default function HallScene() {
       flatShading: true,
     });
     const darkStone = new THREE.MeshStandardMaterial({
-      color: 0x6b637d,
-      map: stoneTex,
-      bumpMap: stoneTex,
+      color: 0xa39dad,
+      ...slate,
       bumpScale: 0.05,
       roughness: 0.86,
       metalness: 0.14,
@@ -195,6 +153,34 @@ export default function HallScene() {
 
     const group = new THREE.Group();
     scene.add(group);
+    const runway = decorative ? element.closest<HTMLElement>('.workspace-flythrough') : null;
+    const cameraRail = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-5.5, 3.4, 17.5),
+      new THREE.Vector3(-2, 4.8, 13),
+      new THREE.Vector3(4.5, 7.2, 10),
+      new THREE.Vector3(7.2, 10.2, 8),
+    ]);
+    const railPosition = new THREE.Vector3();
+    const railTarget = new THREE.Vector3();
+    let scroll = 0;
+    let visible = true;
+    const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
+    visibility.observe(element);
+    if (runway) {
+      // Foreground ruins pass the camera faster than the sanctuary and distant eclipse.
+      for (const [x, y, z, tilt] of [[-4.8, 1.2, 11.2, .14], [2.8, 1.5, 12, -.2], [-6.1, 1.2, 6.3, -.12], [6.2, 1.6, 4, .2]]) {
+        const gate = new THREE.Group();
+        gate.position.set(x, y, z);
+        gate.rotation.z = tilt;
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.52, .81, 5.3, 5), darkStone);
+        const capital = new THREE.Mesh(new THREE.CylinderGeometry(.76, .57, .26, 5), stone);
+        capital.position.y = 2.68;
+        const inlay = new THREE.Mesh(new THREE.BoxGeometry(.045, 3.7, .045), gold);
+        inlay.position.set(.14, .15, .55);
+        gate.add(pillar, capital, inlay);
+        scene.add(gate);
+      }
+    }
 
     // Main fractured floating island + stepped inner dais + underside rock spire
     const mainPlatform = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 3.7, 0.72, 11), stone);
@@ -359,17 +345,23 @@ export default function HallScene() {
     group.add(particleStream);
 
     // === Schwarzschild Geodesic-Raymarched Black Hole (Gargantua-style) ===
-    const blackHole = createBlackHole({boundRadius: 5.2, tiltX: 0.28, tiltZ: -0.14});
-    blackHole.mesh.position.set(8.2, 6.6, -15.5);
-    blackHole.mesh.scale.setScalar(0.95);
+    const blackHole = createBlackHole({boundRadius: 5.4, tiltX: 0.26, tiltZ: -0.14});
+    blackHole.mesh.position.set(8.2, 6.4, -15.0);
+    blackHole.mesh.scale.setScalar(1.15);
     scene.add(blackHole.mesh);
+    blackHole.mesh.visible = !decorative;
+    const skyline = decorative ? new THREE.TextureLoader().load('/astral-archive.webp', () => resize()) : null;
+    if (skyline) {
+      skyline.colorSpace = THREE.SRGBColorSpace;
+      scene.background = skyline;
+    }
 
     // Subtle perspective grid
     const grid = new THREE.GridHelper(90, 54, 0x353c6b, 0x1a1f3d);
     grid.position.y = -3.2;
     const gridMat = grid.material as THREE.Material;
     gridMat.transparent = true;
-    gridMat.opacity = 0.5;
+    gridMat.opacity = decorative ? 0.07 : 0.35;
     scene.add(grid);
 
     // Deep-space starfield
@@ -396,6 +388,11 @@ export default function HallScene() {
       renderer.setSize(width, height, false);
       composer.setSize(width, height);
       camera.aspect = width / height;
+      if (skyline?.image?.width) {
+        const crop = camera.aspect / (skyline.image.width / skyline.image.height);
+        skyline.repeat.set(Math.min(crop, 1), Math.min(1 / crop, 1));
+        skyline.offset.set((1 - skyline.repeat.x) / 2, (1 - skyline.repeat.y) / 2);
+      }
       camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize);
@@ -409,7 +406,9 @@ export default function HallScene() {
     let lastUpdate = 0;
 
     function render() {
+      frame = requestAnimationFrame(render);
       timer.update();
+      if (!visible) return;
       const delta = Math.min(timer.getDelta(), 0.05);
       const elapsed = timer.getElapsed();
 
@@ -430,14 +429,26 @@ export default function HallScene() {
         blackHole.update(elapsed);
       }
 
-      controls.update();
+      if (runway) {
+        const bounds = runway.getBoundingClientRect();
+        const stageHeight = element.clientHeight;
+        const progress = THREE.MathUtils.clamp(-bounds.top / Math.max(1, bounds.height - stageHeight), 0, 1);
+        scroll = reduced.matches ? 0 : THREE.MathUtils.damp(scroll, progress, 9, delta);
+        cameraRail.getPoint(scroll, railPosition);
+        if (camera.aspect < 1.25) railPosition.multiplyScalar(1.18);
+        camera.position.copy(railPosition);
+        railTarget.set(THREE.MathUtils.lerp(-1.35, 1.15, scroll), THREE.MathUtils.lerp(2.55, 1.1, scroll), 0);
+        camera.lookAt(railTarget);
+        runway.style.setProperty('--flythrough-progress', scroll.toFixed(3));
+      } else {
+        controls.update();
+      }
       composer.render();
 
       if (elapsed - lastUpdate > 0.25) {
-        setPosition(camera.position.toArray().map((n) => n.toFixed(1)).join(' / '));
+        if (!decorative) setPosition(camera.position.toArray().map((n) => n.toFixed(1)).join(' / '));
         lastUpdate = elapsed;
       }
-      frame = requestAnimationFrame(render);
     }
     render();
 
@@ -450,9 +461,11 @@ export default function HallScene() {
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      visibility.disconnect();
       reduced.removeEventListener('change', change);
       timer.dispose();
       controls.dispose();
+      bloom.dispose();
       composer.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -463,17 +476,19 @@ export default function HallScene() {
       particleGeo.dispose();
       particleMat.dispose();
       glowTex.dispose();
-      stoneTex.dispose();
+      skyline?.dispose();
+      slate.map.dispose();
+      slate.bumpMap.dispose();
       starsGeometry.dispose();
       starsMaterial.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [decorative]);
 
   return (
     <>
-      <canvas ref={canvas} className="hall-canvas" aria-label="Interactive Hall of Breaks 3D scene" />
-      <div className="hall-controls">
+      <canvas ref={canvas} className="hall-canvas" aria-hidden={decorative} aria-label={decorative ? undefined : 'Interactive Hall of Breaks 3D scene'} />
+      {!decorative && <div className="hall-controls">
         <button onClick={() => changeView.current('side')}>Explore in 3D</button>
         <button onClick={() => changeView.current('hero')}>Hero</button>
         <button onClick={() => changeView.current('top')}>Top</button>
@@ -488,7 +503,7 @@ export default function HallScene() {
         </button>
         <button onClick={() => canvas.current?.requestFullscreen()}>Fullscreen</button>
         <p>Camera X / Y / Z {position}</p>
-      </div>
+      </div>}
     </>
   );
 }

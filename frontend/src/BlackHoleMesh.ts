@@ -6,9 +6,9 @@ export interface BlackHoleHandle {
 }
 
 /**
- * Creates a 3D Schwarzschild geodesic-raymarched black hole (Gargantua-style)
- * rendered inside a BackSide bounding sphere so it integrates cleanly into
- * any Three.js 3D scene from any camera angle.
+ * Creates a 3D Schwarzschild geodesic-raymarched black hole inspired by
+ * dgreenheck/webgpu-black-hole (adaptive null-geodesic raybending, cyclic
+ * cross-faded Keplerian FBM plasma, blackbody coloring, and Doppler beaming).
  */
 export function createBlackHole(options?: {
   boundRadius?: number;
@@ -16,9 +16,9 @@ export function createBlackHole(options?: {
   tiltZ?: number;
   bloomLayer?: boolean;
 }): BlackHoleHandle {
-  const boundRadius = options?.boundRadius ?? 5.2;
+  const boundRadius = options?.boundRadius ?? 5.4;
   const tiltX = options?.tiltX ?? 0.24;
-  const tiltZ = options?.tiltZ ?? -0.14;
+  const tiltZ = options?.tiltZ ?? -0.12;
 
   const uniforms = {
     uTime: {value: 0},
@@ -83,7 +83,7 @@ export function createBlackHole(options?: {
         float w = 0.5;
         for (int i = 0; i < 4; i++) {
           f += w * noise(p);
-          p *= 2.05;
+          p *= 2.04;
           w *= 0.5;
         }
         return f;
@@ -100,11 +100,35 @@ export function createBlackHole(options?: {
         return p;
       }
 
+      // Blackbody-inspired radiation color ramp
+      vec3 blackbody(float temp) {
+        vec3 hot = vec3(1.0, 0.96, 0.90);
+        vec3 mid = vec3(1.0, 0.52, 0.12);
+        vec3 cool = vec3(0.48, 0.10, 0.06);
+        vec3 c = mix(cool, mid, smoothstep(0.0, 0.5, temp));
+        return mix(c, hot, smoothstep(0.45, 1.0, temp));
+      }
+
+      // Cyclic cross-faded Keplerian FBM to avoid infinite angular winding
+      float sampleDiskDensity(float dr, float angle, float kepler) {
+        float p1 = fract(uTime * 0.16);
+        float p2 = fract(uTime * 0.16 + 0.5);
+        float blend = abs(p1 - 0.5) * 2.0;
+
+        float a1 = angle + p1 * kepler * 6.28318;
+        float a2 = angle + p2 * kepler * 6.28318;
+
+        float d1 = fbm(vec3(dr * 1.45, cos(a1) * 1.8, sin(a1) * 1.8));
+        float d2 = fbm(vec3(dr * 1.45, cos(a2) * 1.8, sin(a2) * 1.8));
+        float streaks = noise(vec3(dr * 5.8, cos(a1 * 2.0) * 2.1, sin(a1 * 2.0) * 2.1));
+
+        return smoothstep(0.24, 0.84, mix(d1, d2, blend) * 0.72 + streaks * 0.34);
+      }
+
       void main() {
         vec3 ro = vLocalCam;
         vec3 rd = normalize(vLocalPos - vLocalCam);
 
-        // Ray-sphere intersection with bounding sphere of radius uBoundRadius
         float b = dot(ro, rd);
         float c = dot(ro, ro) - uBoundRadius * uBoundRadius;
         float disc = b * b - c;
@@ -118,10 +142,9 @@ export function createBlackHole(options?: {
         vec3 pos = ro + rd * (tNear + 0.01);
         vec3 rayDir = rd;
 
-        float dt = 0.14;
-        float horizonR = 0.92;
-        float diskInner = 1.48;
-        float diskOuter = 4.55;
+        float horizonR = 0.94;
+        float diskInner = 1.46;
+        float diskOuter = 4.75;
 
         vec3 accumCol = vec3(0.0);
         float accumAlpha = 0.0;
@@ -129,7 +152,7 @@ export function createBlackHole(options?: {
 
         vec3 prevDiskPos = toDiskSpace(pos);
 
-        for (int i = 0; i < 84; i++) {
+        for (int i = 0; i < 120; i++) {
           float r2 = dot(pos, pos);
           float r = sqrt(r2);
 
@@ -141,19 +164,17 @@ export function createBlackHole(options?: {
             break;
           }
 
-          // Schwarzschild-like null geodesic light bending: a = -1.5 * h^2 * r / r^5
+          // Schwarzschild null-geodesic bending: a = -1.75 * h^2 * r / r^5
           vec3 hVec = cross(pos, rayDir);
           float h2 = dot(hVec, hVec);
-          vec3 accel = -1.55 * h2 * pos / (r * r2 * r2 + 0.0001);
+          vec3 accel = -1.75 * h2 * pos / (r * r2 * r2 + 0.0001);
 
-          // Adaptive step size: finer near the photon sphere
-          float stepSize = clamp(r * 0.075, 0.045, 0.18);
+          float stepSize = clamp(r * 0.065, 0.038, 0.16);
           rayDir = normalize(rayDir + accel * stepSize);
           pos += rayDir * stepSize;
 
           vec3 diskPos = toDiskSpace(pos);
 
-          // Check equatorial plane crossing in tilted disk space
           if (prevDiskPos.y * diskPos.y <= 0.0) {
             float tCross = abs(prevDiskPos.y) / (abs(prevDiskPos.y) + abs(diskPos.y) + 1e-5);
             vec3 hitPos = mix(prevDiskPos, diskPos, tCross);
@@ -161,52 +182,38 @@ export function createBlackHole(options?: {
 
             if (dr > diskInner && dr < diskOuter) {
               float angle = atan(hitPos.z, hitPos.x);
-              // Keplerian differential shear
-              float kepler = 1.45 / pow(dr, 1.15);
-              float swirl = angle + uTime * kepler + 2.4 / (dr - 0.6);
+              float kepler = 1.6 / pow(dr, 1.15);
+              float density = sampleDiskDensity(dr, angle, kepler);
 
-              vec3 sampleCoord = vec3(dr * 1.35, cos(swirl) * 1.6, sin(swirl) * 1.6);
-              float f = fbm(sampleCoord);
-              float streaks = noise(vec3(dr * 5.2, cos(swirl * 2.0) * 2.2, sin(swirl * 2.0) * 2.2));
-              float density = smoothstep(0.22, 0.85, f * 0.7 + streaks * 0.38);
+              float innerEdge = smoothstep(diskInner, diskInner + 0.25, dr);
+              float outerEdge = 1.0 - smoothstep(diskOuter - 1.45, diskOuter, dr);
 
-              float innerEdge = smoothstep(diskInner, diskInner + 0.28, dr);
-              float outerEdge = 1.0 - smoothstep(diskOuter - 1.35, diskOuter, dr);
-
-              // Relativistic Doppler beaming (approaching side brighter/whiter)
+              // Relativistic Doppler beaming
               vec3 velDir = toDiskSpace(normalize(vec3(-hitPos.z, 0.0, hitPos.x)));
-              float doppler = clamp(1.0 + 0.42 * dot(rayDir, velDir), 0.52, 1.55);
+              float doppler = clamp(1.0 + 0.46 * dot(rayDir, velDir), 0.48, 1.65);
 
-              float radialTemp = 1.0 - smoothstep(diskInner, diskOuter * 0.85, dr);
-              vec3 hotCore = vec3(1.0, 0.96, 0.88);
-              vec3 amber = vec3(1.0, 0.52, 0.14);
-              vec3 deepEdge = vec3(0.55, 0.14, 0.36);
+              float temp = 1.0 - smoothstep(diskInner, diskOuter * 0.85, dr);
+              vec3 localCol = blackbody(temp) * density * innerEdge * outerEdge * doppler * 2.4;
 
-              vec3 localCol = mix(amber, hotCore, pow(radialTemp, 1.7));
-              localCol = mix(deepEdge, localCol, smoothstep(0.0, 0.45, radialTemp));
-              localCol *= density * innerEdge * outerEdge * doppler * 2.1;
-
-              float localAlpha = clamp(density * innerEdge * outerEdge * 0.92, 0.0, 0.95);
+              float localAlpha = clamp(density * innerEdge * outerEdge * 0.94, 0.0, 0.96);
               accumCol += (1.0 - accumAlpha) * localCol;
               accumAlpha += (1.0 - accumAlpha) * localAlpha;
             }
           }
 
-          // Subtle photon-sphere rim glow near r ~ 1.25..1.45
-          if (r > horizonR && r < 1.55) {
-            float photon = exp(-pow((r - 1.28) * 6.5, 2.0)) * 0.045;
-            accumCol += (1.0 - accumAlpha) * vec3(1.0, 0.78, 0.45) * photon;
-            accumAlpha = min(1.0, accumAlpha + photon * 0.35);
+          // Sharp photon-sphere ring glow around the shadow boundary
+          if (r > horizonR && r < 1.48) {
+            float photon = exp(-pow((r - 1.18) * 7.5, 2.0)) * 0.065;
+            accumCol += (1.0 - accumAlpha) * vec3(1.0, 0.82, 0.52) * photon;
+            accumAlpha = min(1.0, accumAlpha + photon * 0.4);
           }
 
           prevDiskPos = diskPos;
-          if (accumAlpha > 0.97) break;
+          if (accumAlpha > 0.98) break;
         }
 
         if (captured) {
-          // Pitch-black event horizon shadow behind any foreground disk plasma
-          float finalAlpha = 1.0;
-          gl_FragColor = vec4(accumCol, finalAlpha);
+          gl_FragColor = vec4(accumCol, 1.0);
         } else {
           if (accumAlpha < 0.01) discard;
           gl_FragColor = vec4(accumCol, clamp(accumAlpha, 0.0, 1.0));
@@ -215,7 +222,7 @@ export function createBlackHole(options?: {
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(boundRadius, 32, 24), material);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(boundRadius, 36, 24), material);
   if (options?.bloomLayer) {
     mesh.layers.enable(1);
   }

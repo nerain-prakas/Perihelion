@@ -9,7 +9,7 @@ const prompt = 'Convert the user strategy into JSON only: {"version":0,"fee_bps"
 
 export function validateWithEngine(text) {
   return new Promise((resolve, reject) => {
-    const child = spawn(path.join(root, 'target', 'debug', 'examples', 'validate_strategy.exe'), [], {cwd:root, windowsHide:true, stdio:['pipe','ignore','pipe']});
+    const child = spawn(path.join(root, 'target', 'debug', 'examples', process.platform === 'win32' ? 'validate_strategy.exe' : 'validate_strategy'), [], {cwd:root, windowsHide:true, stdio:['pipe','ignore','pipe']});
     let error = '';
     const timeout = setTimeout(() => child.kill(), 10000);
     child.stdin.on('error', () => {});

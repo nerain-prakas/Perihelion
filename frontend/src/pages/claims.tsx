@@ -3,7 +3,7 @@ import HallScene from '../HallScene';
 import {describeCondition, toContractStrategy, type Draft} from '../claimStrategy';
 import {accountFunds, claimClient, connectWallet, friendbot, xlm} from '../claimWallet';
 import type {DuelRun} from './duel';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Layout, LayoutContent, VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
@@ -12,7 +12,7 @@ import {Section} from '@astryxdesign/core/Section';
 import {samples} from './samples';
 
 type Tick = {price:string; timestamp:number};
-type Claim = {calibration_note?:string; path?:number[]; status:string; stake:string; step_cap:number; expires:string | number; params:{limit_bps:number; path_len:number}};
+type Claim = {author:string; calibration_note?:string; path?:number[]; status:string; stake:string; step_cap:number; expires:string | number; params:{limit_bps:number; path_len:number}};
 const claimParams = {k:3, path_len:24, drift_bps:200, limit_bps:300};
 const stake = 10_000_000n;
 const duration = 3600n;
@@ -48,6 +48,9 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const [commitQuote, setCommitQuote] = useState<CommitQuote>();
   const [fundingError, setFundingError] = useState(false);
   const [receipt, setReceipt] = useState<{hash:string; message:string; id?:string}>();
+  const [signing, setSigning] = useState(false);
+  const receiptHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (receipt) receiptHeading.current?.focus(); }, [receipt]);
   const [calibration, setCalibration] = useState<{draft:Draft; cap:number; window:number; gap:boolean; latest:number}>();
   const [adversarial, setAdversarial] = useState('');
   const expired = !!claim && claim.status === 'Live' && Number(claim.expires)*1000 <= Date.now();
@@ -122,11 +125,14 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         : await client.settle_expiry({id:BigInt(claimId)});
       if (!transaction.built || funds.balance < funds.reserve + funds.liabilities + BigInt(transaction.built.fee)) throw Error('Insufficient Testnet XLM for the fee and account reserve.');
     }
-    const sent = await transaction.signAndSend();
+    setSigning(true);
+    let sent;
+    try { sent = await transaction.signAndSend(); }
+    finally { setSigning(false); }
     const hash = sent.sendTransactionResponse?.hash;
     if (!hash || sent.getTransactionResponse?.status !== 'SUCCESS') throw Error('Testnet did not confirm this transaction.');
     setReceipt(action === 'commit' ? {hash, message:'Claim committed', id:String(sent.result)}
-      : {hash, message:action === 'refute' ? `Claim refuted at ${sent.result} bps drawdown. See the explorer for the atomic payout.` : 'Expired claim settled'});
+      : {hash, message:action === 'refute' ? (claim?.author === wallet ? 'Claim self-refuted · stake returned' : `Claim refuted at ${sent.result} bps · payout sent`) : 'Expired claim settled'});
     if (action !== 'commit') await loadClaim();
   }
   useEffect(() => {
@@ -188,17 +194,20 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const quote = commitQuote?.draft === draft ? commitQuote : undefined;
   const required = quote ? stake + quote.funds.reserve + quote.funds.liabilities + (quote.fee ?? 0n) : 0n;
   const needsFunding = !!quote && (quote.funds.missing || quote.funds.balance < required || (quote.fee === undefined && quote.funds.balance === required));
-  return <Layout content={<LayoutContent role="main"><div className="draft-workspace"><VStack gap={8} padding={8}>
-    <header className={page === '/hall' ? 'workspace-heading hall-heading' : 'workspace-heading'}>
-      {page === '/hall' && <HallScene/>}
+  const workspace = <div className={page === '/arena' ? 'draft-workspace arena-workspace' : 'draft-workspace'} data-workspace={page}><VStack gap={8} padding={8}>
+    <div className={page === '/arena' || page === '/claims' ? 'workspace-masthead workspace-flythrough' : 'workspace-masthead'}>
+    <header className={page === '/hall' ? 'workspace-heading hall-heading' : page === '/arena' || page === '/claims' ? 'workspace-heading arena-workspace-hero' : 'workspace-heading'}>
+      {page === '/hall' ? <HallScene/> : (page === '/arena' || page === '/claims') && <HallScene decorative/>}
       <div className="heading-content">
       <p>PERIHELION</p>
       <Heading level={1}>{({'/arena':'Strategy arena','/market':'Market ticks','/claims':'Testnet claims','/hall':'Hall of Breaks','/docs':'How it works'})[page]}</Heading>
       {page === '/arena' && <Text>Write a strategy or try a sample, then challenge it against simulated price paths.</Text>}
       {page === '/hall' && <Text>Explore claims challenged on Stellar Testnet.</Text>}
       {page === '/hall' && <p>3D environment · Interactive archive</p>}
+      {(page === '/arena' || page === '/claims') && <a className="flythrough-skip" href={page === '/arena' ? '#strategy-heading' : '#attack-room'}>{page === '/arena' ? 'Draft a strategy' : 'Inspect a claim'} <span aria-hidden="true">↓</span></a>}
       </div>
     </header>
+    </div>
     {page === '/market' && <Section><VStack gap={3}><Heading level={2}>Recorded market ticks</Heading><Text type="supporting">The recorder stores a rolling on-chain history. Gaps are possible.</Text>{loadingTicks ? <div className="page-loader" data-page="/market" role="status">Reading recorded prices…</div> : ticks.length ? <><Text>Observations: {ticks.length}</Text><Text>Latest raw price: {ticks[ticks.length-1].price}</Text><Text>Latest timestamp: {new Date(ticks[ticks.length-1].timestamp * 1000).toISOString()}</Text></> : <Text>No ticks loaded.</Text>}</VStack></Section>}
     {page === '/hall' && <section className="strategy-panel">
       <h2>Refuted claims</h2>
@@ -216,12 +225,10 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       <p>Drawdown measures how far equity fell from its prior peak. The first tick above the declared limit is the breach. The rule listed there is the first rule that matched on that tick.</p>
       <a className="arena-link" href="/arena">Try a strategy</a>
     </section>}
-    {(page === '/arena' || page === '/claims') && <section className="strategy-panel">
-      {wallet ? <Text>Freighter connected to Testnet · {wallet}</Text> :
-        <Button label="Connect Freighter" isDisabled={busy} clickAction={() => act(async () => setWallet(await connectWallet()))}/>}
-      {receipt && <p role="status">On-chain transaction · {receipt.message}. <a href={'https://stellar.expert/explorer/testnet/tx/' + receipt.hash}>View transaction</a>
-        {receipt.id !== undefined && <> · <a href={'/claims?id=' + receipt.id}>Open claim {receipt.id}</a></>}
-      </p>}
+    {(page === '/arena' || page === '/claims') && <section className="workspace-wallet">
+      {wallet ? <Text>Connected to Testnet · {wallet}</Text> :
+        <Button label="Connect Stellar wallet" isDisabled={busy} clickAction={() => act(async () => setWallet(await connectWallet()))}/>}
+      {signing && <p className="wallet-signing-status" role="status">Approve in your wallet and wait for Testnet confirmation.</p>}
     </section>}
     {page === '/arena' && <section className="strategy-panel" aria-labelledby="strategy-heading">
       <VStack gap={3}>
@@ -264,11 +271,22 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         </>}
       </VStack>
     </section>}
-    {page === '/claims' && <Section><VStack gap={3}><Heading level={2} id="attack-room">Inspect a claim</Heading><Text type="supporting">Read the current state from the frozen Testnet contract.</Text><HStack gap={2}><TextInput label="Claim ID" value={claimId} isDisabled={busy || readingClaim} onChange={value => {setClaimId(value);setClaim(null);setSearch(null);setAdversarial('');}}/><Button label="Load claim" isDisabled={busy || readingClaim} variant="primary" clickAction={loadClaim}/></HStack>{readingClaim && <div className="page-loader" data-page="/claims" role="status">Looking up the claim…</div>}{claim && <VStack gap={1}><Text>Status: {expired ? 'Expired · ready to settle' : claim.status}</Text>{claim.calibration_note && <Text>{claim.calibration_note}</Text>}<Text>Expires: {new Date(Number(claim.expires)*1000).toISOString()}</Text><Text>Stake: {claim.stake} stroops</Text><Text>Step cap: {claim.step_cap} bps</Text><Text>Limit: {claim.params.limit_bps} bps · {claim.params.path_len} steps</Text><HStack gap={2}>
-      <Button label="Run structured challenger" clickAction={() => act(() => searchClaim('structured'))} isDisabled={busy || claim.status !== 'Live' || expired}/>
-      <Button label="Run random baseline" clickAction={() => act(() => searchClaim('baseline'))} isDisabled={busy || claim.status !== 'Live' || expired}/>
-      <Button label="Settle expired claim" clickAction={() => act(() => transact('settle'))} isDisabled={!wallet || busy || !expired}/>
-      </HStack><Text type="supporting">Read-only Testnet simulation · five paths per search</Text>
+    {page === '/claims' && <section className="claim-workbench" aria-labelledby="attack-room"><VStack gap={3}><Heading level={2} id="attack-room">Inspect a claim</Heading><Text type="supporting">Read the current state from the frozen Testnet contract.</Text><HStack gap={2}><TextInput label="Claim ID" value={claimId} isDisabled={busy || readingClaim} onChange={value => {setClaimId(value);setClaim(null);setSearch(null);setAdversarial('');}}/><Button label="Load claim" isDisabled={busy || readingClaim} variant="primary" clickAction={loadClaim}/></HStack>{readingClaim && <div className="page-loader" data-page="/claims" role="status">Looking up the claim…</div>}{claim && <VStack gap={1}><Text>Status: {expired ? 'Expired · ready to settle' : claim.status}</Text>{claim.calibration_note && <Text>{claim.calibration_note}</Text>}<Text>Expires: {new Date(Number(claim.expires)*1000).toISOString()}</Text><Text>Stake: {claim.stake} stroops</Text><Text>Step cap: {claim.step_cap} bps</Text><Text>Limit: {claim.params.limit_bps} bps · {claim.params.path_len} steps</Text><HStack gap={2}>
+      {claim.status === 'Live' && !expired && <>
+        <Button label="Run structured challenger" clickAction={() => act(() => searchClaim('structured'))} isDisabled={busy}/>
+        <Button label="Run random baseline" clickAction={() => act(() => searchClaim('baseline'))} isDisabled={busy}/>
+      </>}
+      {expired && <Button label="Settle expired claim" clickAction={() => act(() => transact('settle'))} isDisabled={!wallet || busy}/>}
+      </HStack>
+      {claim.status === 'SelfRefuted' && <p role="status">The author closed this claim and received the stake back. You can watch the stored refutation below.</p>}
+      {claim.status === 'Refuted' && <aside className="claim-verdict" data-outcome="breach">
+        <p className="verdict-source">Confirmed on Stellar Testnet</p>
+        <h2>Claim refuted</h2>
+        <p>The challenger payout was released. The replay can show the exact path recorded by the contract.</p>
+      </aside>}
+      {claim.status !== 'Live' && claim.status !== 'SelfRefuted' && claim.status !== 'Refuted' && <Text>This claim is closed.</Text>}
+      {claim.status !== 'Live' && <a className="arena-link" href="/arena">Draft a new claim →</a>}
+      {claim.status === 'Live' && !expired && <Text type="supporting">Read-only Testnet simulation · five paths per search</Text>}
       <Button label="Simulate an out-of-envelope step" isDisabled={!wallet || busy} clickAction={() => act(async () => {
         setAdversarial('');
         const client = await claimClient(wallet);
@@ -281,9 +299,33 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         setAdversarial('Unexpected result. The out-of-envelope simulation succeeded.');
       })}/>
       {adversarial && <Text>{adversarial}</Text>}
-      </VStack>}{search && <VStack gap={1}><Text>Simulations: {search.calls} · failed: {search.failed_simulations}</Text><Text>{search.best ? `Best simulated drawdown: ${search.best.drawdown_bps} bps` : 'No successful simulation.'}</Text>{search.best && <Text>Path: {search.best.path.join(', ')}</Text>}<Text>{search.refutation_found ? 'Counterexample found in simulation.' : 'No counterexample found in these simulations.'}</Text>
-      {search.refutation_found && search.best && <Button label="Sign and submit this path" isDisabled={!wallet || busy || expired} clickAction={() => act(() => transact('refute'))}/>}</VStack>}{claim && <Duel key={`${claimId}:${JSON.stringify(search?.best?.path ?? [])}`} id={claimId} path={search?.best?.path ?? (claim.path?.length ? claim.path : Array(claim.params.path_len).fill(0))} limit={claim.params.limit_bps} cap={claim.step_cap} autoPlay={!!search?.best}/>}</VStack></Section>}
+      </VStack>}{search && claim && <section className="claim-verdict" data-outcome={search.best ? (search.refutation_found ? 'breach' : 'within') : 'unavailable'}>
+      <div role="status">
+        <p className="verdict-source">Read-only Testnet simulation</p>
+        <h2>{search.best ? (search.refutation_found ? 'Breach found' : 'No breach in tested paths') : 'No paths completed'}</h2>
+        {search.best && <dl className="verdict-metrics">
+          <div><dt>Peak drawdown</dt><dd>{(search.best.drawdown_bps / 100).toFixed(2)}%</dd></div>
+          <div><dt>Claim limit</dt><dd>{(claim.params.limit_bps / 100).toFixed(2)}%</dd></div>
+          <div><dt>Paths tested</dt><dd>{search.calls - search.failed_simulations}/{search.calls}</dd></div>
+        </dl>}
+      </div>
+      {search.best && <details><summary>View exact price path</summary><p>{search.best.path.join(', ')} bps</p></details>}
+      {search.refutation_found && search.best && <>
+        <p>Submitting this path sends a Testnet transaction. A confirmed refutation pays the challenger if they use a different account from the author.</p>
+        {wallet === claim?.author && <Text>Your wallet authored this claim. Submitting from it returns the stake. Connect a different Testnet account to claim the challenger payout.</Text>}
+        <Button label={wallet === claim?.author ? 'Sign and return own stake' : 'Sign and submit this path'} isDisabled={!wallet || busy || expired} clickAction={() => act(() => transact('refute'))}/>
+      </>}</section>}{claim && <Duel key={`${claimId}:${JSON.stringify(search?.best?.path ?? claim.path ?? [])}`} id={claimId} path={search?.best?.path ?? (claim.path?.length ? claim.path : Array(claim.params.path_len).fill(0))} limit={claim.params.limit_bps} cap={claim.step_cap} autoPlay={!!search?.best}/>}</VStack></section>}
+    {receipt && <section className="transaction-receipt" role="status">
+      <p>Confirmed on Stellar Testnet</p>
+      <h2 ref={receiptHeading} tabIndex={-1}>{receipt.message}{receipt.id !== undefined && ` · #${receipt.id}`}</h2>
+      {receipt.id !== undefined && <p>1 Testnet XLM staked for a one-hour challenge window.</p>}
+      <a className="arena-link" href={'https://stellar.expert/explorer/testnet/tx/' + receipt.hash} target="_blank" rel="noreferrer">View transaction ↗</a>
+      {receipt.id !== undefined && <a className="arena-link" href={'/claims?id=' + receipt.id}>Open claim {receipt.id} →</a>}
+    </section>}
     {error && <p role="alert">{error} {fundingError && wallet && <a href={friendbot(wallet)} target="_blank" rel="noreferrer">Fund with Friendbot</a>}</p>}
-  </VStack></div></LayoutContent>}/>;
+  </VStack></div>;
+  return page === '/arena' || page === '/claims'
+    ? <main>{workspace}</main>
+    : <Layout content={<LayoutContent role="main">{workspace}</LayoutContent>}/>;
 }
 

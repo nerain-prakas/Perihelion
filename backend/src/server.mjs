@@ -52,7 +52,17 @@ export function createServer(read = readContract) {
             warmupSource = 'Indexed Testnet recorder';
           }
         } catch { /* Use the recorder directly when its local index is unavailable. */ }
-        ticks ??= await read(config.recorder, 'ticks');
+        try {
+          const live = await read(config.recorder, 'ticks');
+          if (Array.isArray(live) && live.length >= 20 &&
+              (!ticks || Number(live.at(-1)?.timestamp) > Number(ticks.at(-1)?.timestamp))) {
+            ticks = live;
+            warmupSource = 'Testnet recorder';
+          }
+        } catch (error) {
+          if (!ticks) throw error;
+        }
+        if (!ticks) throw new Error('Recorder has fewer than 20 ticks and no usable index.');
         try { result = await challengeDraft(parsed.strategy, ticks); }
         catch (error) { res.writeHead(422).end(JSON.stringify({error:error.message})); return; }
         result.warmup_source = warmupSource;
@@ -129,5 +139,6 @@ export function createServer(read = readContract) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const port = Number(process.env.PORT || 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
-  createServer().listen(port, '127.0.0.1', () => console.log(`Perihelion Testnet API listening on 127.0.0.1:${port}`));
+  const host = process.env.HOST || '127.0.0.1';
+  createServer().listen(port, host, () => console.log(`Perihelion Testnet API listening on ${host}:${port}`));
 }

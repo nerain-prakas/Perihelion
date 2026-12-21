@@ -1,3 +1,4 @@
+import {loadSlateMaps} from './slateMaps';
 import * as T from 'three';
 import {createHeroBloom} from './HeroBloom';
 import {createBlackHole} from './BlackHoleMesh';
@@ -181,8 +182,11 @@ export function mountHero(
     metalness: 0.52,
     roughness: 0.32,
   });
+  const slate = loadSlateMaps(2);
   const basalt = new T.MeshStandardMaterial({
-    color: 0x2a273d,
+    ...slate,
+    bumpScale: 0.055,
+    color: 0x9890a1,
     roughness: 0.85,
     metalness: 0.18,
     flatShading: true,
@@ -245,9 +249,9 @@ export function mountHero(
   scene.add(new T.Points(starGeo, starMat));
 
   // 2. Schwarzschild Geodesic-Raymarched Black Hole (Gargantua-style)
-  const blackHole = createBlackHole({boundRadius: 5.2, tiltX: 0.25, tiltZ: -0.10, bloomLayer: true});
-  blackHole.mesh.position.set(0, 4.4, -19);
-  blackHole.mesh.scale.setScalar(1.35);
+  const blackHole = createBlackHole({boundRadius: 5.4, tiltX: 0.25, tiltZ: -0.10, bloomLayer: true});
+  blackHole.mesh.position.set(replay ? 0 : 12, replay ? 4.2 : 7.7, -17.5);
+  blackHole.mesh.scale.setScalar(replay ? 1.45 : 0.46);
   scene.add(blackHole.mesh);
 
   // 3. Engraved Circular Ritual Dais beneath the bots
@@ -287,25 +291,25 @@ export function mountHero(
   const ruinsGroup = new T.Group();
   scene.add(ruinsGroup);
   const floaters: {mesh: T.Mesh; baseY: number; speed: number; phase: number}[] = [];
-  const ruinCount = simple ? 6 : 12;
-  for (let i = 0; i < ruinCount; i++) {
-    const ang = (i / ruinCount) * Math.PI * 2 + 0.3;
-    const rad = 7.2 + (i % 3) * 1.9;
-    const isCrystal = i % 2 === 1;
-    const mesh = new T.Mesh(
-      isCrystal ? gem : new T.BoxGeometry(0.42, 1.3 + (i % 3) * 0.4, 0.42),
-      isCrystal ? crystalMat : basalt,
-    );
-    const baseY = 0.8 + (i % 4) * 0.85;
-    mesh.position.set(Math.cos(ang) * rad, baseY, Math.sin(ang) * rad * 0.65 - 3.5);
-    if (isCrystal) {
-      mesh.scale.set(0.24, 0.52, 0.24);
-      mesh.layers.enable(1);
-    } else {
-      mesh.rotation.set((i % 3) * 0.12, ang, (i % 2) * 0.1);
+  // Two broken meridians frame the observatory like a monumental astrolabe.
+  // Keep their entire sweep behind the casting line, even at full recoil.
+  const brass = new T.MeshStandardMaterial({color: 0xc49967, metalness: .62, roughness: .42});
+  for (const side of [-1, 1]) {
+    const meridian = new T.Group();
+    meridian.position.set(side * 10.4, 1.7, -7);
+    meridian.rotation.set(.16, side * .52, side * -.28);
+    ruinsGroup.add(meridian);
+    for (let i = 0; i < 4; i++) {
+      const start = i * .83 + (side < 0 ? -1.64 : 1.5);
+      const length = .73 - i * .035;
+      for (const [radius, tube, material] of [[5.1, .32, basalt], [4.82, .055, brass]] as const) {
+        const arc = add(meridian, new T.TorusGeometry(radius, tube, 9, 28, length), material, 0, 0, 0, 1);
+        arc.rotation.z = start;
+      }
+      const angle = start + length + .06;
+      const shard = add(meridian, gem, crystalMat, 5.1 * Math.cos(angle), 5.1 * Math.sin(angle), 0, .12, .24, .12);
+      floaters.push({mesh: shard, baseY: shard.position.y, speed: .6, phase: angle});
     }
-    ruinsGroup.add(mesh);
-    floaters.push({mesh, baseY, speed: 0.7 + (i % 3) * 0.25, phase: i * 1.1});
   }
 
   // 5. Nebula Mist Bands
@@ -661,7 +665,7 @@ export function mountHero(
     // Sync clash point light, black hole & floating ruins
     blackHole.update(time);
     clashLight.intensity = hit * 28 + cast * 6;
-    ruinsGroup.rotation.y = time * 0.04;
+    ruinsGroup.rotation.y = .09 * Math.sin(p * Math.PI) + .018 * Math.sin(time * .14);
     for (const f of floaters) {
       f.mesh.position.y = f.baseY + Math.sin(time * f.speed + f.phase) * 0.18;
       f.mesh.rotation.y += dt * 0.18;
@@ -784,6 +788,8 @@ export function mountHero(
     materials.forEach((m) => m.dispose());
     envRT.dispose();
     envSrcTex.dispose();
+    slate.map.dispose();
+    slate.bumpMap.dispose();
     fabricTex.dispose();
     armorTex.dispose();
     sparkTex.dispose();
