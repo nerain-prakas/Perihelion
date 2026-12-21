@@ -1,15 +1,13 @@
 FROM rust:1-bookworm AS builder
-RUN apt-get update && apt-get install -y --no-install-recommends libdbus-1-dev libudev-dev pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 RUN cargo build --locked -p perihelion-engine --example validate_strategy
-RUN cargo install --locked --version 30.1.0 stellar-cli
 
 FROM node:24-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libdbus-1-3 libudev1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libdbus-1-3 libudev1 && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /usr/local/bin stellar && stellar --version
 WORKDIR /app
-COPY --from=builder /usr/local/cargo/bin/stellar /usr/local/bin/stellar
 COPY --from=builder /app/target/debug/examples/validate_strategy /app/target/debug/examples/validate_strategy
 COPY backend ./backend
 COPY scripts ./scripts
