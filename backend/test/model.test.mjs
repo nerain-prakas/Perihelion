@@ -32,11 +32,33 @@ test('OpenRouter rate limits disclose only allowlisted causes and bounded numeri
     ok:false, status:429,
     headers:{get:() => header},
     json:async () => ({error:{message:'sensitive upstream message', metadata}}),
-  })});
+  }), acquire:() => () => {}});
   await assert.rejects(() => call({limit_source:'upstream_provider_shared_pool', retry_after_seconds:59}), {message:'OpenRouter model provider is rate limited; try again later (retry in 59 seconds)'});
   await assert.rejects(() => call({limit_source:'openrouter_free_tier_per_minute'}, '10'), {message:'OpenRouter free-model account rate limit reached; try again later (retry in 10 seconds)'});
   await assert.rejects(() => call({limit_source:'sensitive injected text', retry_after_seconds:1000000}, '1000000'), {message:'OpenRouter request rate limited; try again later'});
   await assert.rejects(() => call({limit_source:'upstream_provider_shared_pool', retry_after_seconds:'secret'}), {message:'OpenRouter model provider is rate limited; try again later'});
+});
+
+test('only provider shared-pool 429 retries once via free router', async () => {
+  const messages = [{role:'user',content:'test'}];
+  const sent = [];
+  let acquisitions = 0;
+  const request = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    sent.push(body);
+    if (sent.length === 1) return {ok:false, status:429, json:async () => ({error:{metadata:{limit_source:'upstream_provider_shared_pool'}}})};
+    return {ok:true, json:async () => ({choices:[{message:{content:'{}'}}]})};
+  };
+  assert.equal(await openRouterChat(messages, {apiKey:'test-key', format:'json', request, acquire:() => { acquisitions++; return () => {}; }}), '{}');
+  assert.deepEqual(sent.map(item => item.model), ['google/gemma-4-31b-it:free', 'openrouter/free']);
+  assert.deepEqual(sent[1].response_format, {type:'json_object'});
+  assert.equal(acquisitions, 2);
+  let attempts = 0;
+  await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', acquire:() => () => {}, request:async () => {
+    attempts++;
+    return {ok:false, status:429, json:async () => ({error:{metadata:{limit_source:'openrouter_free_tier_per_minute'}}})};
+  }}), /account rate limit/);
+  assert.equal(attempts, 1);
 });
 
 test('provider selection routes compiler and attacker chat to OpenRouter configuration', async () => {
