@@ -13,8 +13,14 @@ test('OpenRouter sends authenticated requests to the fixed endpoint using a free
   assert.equal(sent.url, 'https://openrouter.ai/api/v1/chat/completions');
   assert.equal(sent.options.headers.Authorization, 'Bearer test-key');
   const body = JSON.parse(sent.options.body);
-  assert.equal(body.model, 'openrouter/free');
+  assert.equal(body.model, 'google/gemma-4-31b-it:free');
+  assert.deepEqual(body.reasoning, {enabled:false});
+  assert.equal(body.response_format, undefined);
   assert.equal(body.models, undefined);
+  await openRouterChat(messages, {apiKey:'test-key', format:'json', request});
+  assert.deepEqual(JSON.parse(sent.options.body).response_format, {type:'json_object'});
+  await openRouterChat(messages, {apiKey:'test-key', model:'openrouter/free', request});
+  assert.equal(JSON.parse(sent.options.body).model, 'google/gemma-4-31b-it:free');
   await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', model:'openai/gpt-4o', request}), /must be/);
   await assert.rejects(() => openRouterChat(messages, {model:'openrouter/free', request}), /API key/);
   await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', model:'vendor/example:free', request:async () => ({ok:false, status:429})}), /quota or rate limit/);
