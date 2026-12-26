@@ -18,10 +18,12 @@ async function openRouterRateLimit(response) {
   if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 1 && candidate <= 86400) {
     message += ` (retry in ${Math.ceil(candidate)} seconds)`;
   }
-  return new Error(message);
+  const error = new Error(message);
+  if (source === 'upstream_provider_shared_pool') error.code = 'OPENROUTER_PROVIDER_LIMIT';
+  return error;
 }
 
-export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MODEL, format, request = fetch} = {}) {
+export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MODEL, format, request = fetch, acquire = acquireCloudQuota} = {}) {
   if (!apiKey) throw new Error('OpenRouter API key is required');
   if (model !== 'openrouter/free' && !/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*:free$/i.test(model)) {
     throw new Error('OpenRouter model must be openrouter/free or a :free model');
@@ -31,15 +33,17 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
   // the entire output budget without returning a response.
   const selectedModel = model === 'openrouter/free' ? DEFAULT_FREE_MODEL : model;
   if (!Array.isArray(messages) || !messages.length) throw new Error('OpenRouter messages are required');
-  const release = acquireCloudQuota();
-  try {
+  async function send(selected) {
+    const release = acquire();
+    try {
     const response = await request('https://openrouter.ai/api/v1/chat/completions', {
       method:'POST',
       headers:{'Content-Type':'application/json', Authorization:`Bearer ${apiKey}`},
       // This free instruct model supports disabling optional reasoning and JSON
       // object output. Do not assume other free models support these options.
-      body:JSON.stringify({model:selectedModel, messages, max_tokens:2048, stream:false,
-        ...(selectedModel === DEFAULT_FREE_MODEL ? {reasoning:{enabled:false}, ...(format === 'json' ? {response_format:{type:'json_object'}} : {})} : {}),
+      body:JSON.stringify({model:selected, messages, max_tokens:2048, stream:false,
+        ...(selected === DEFAULT_FREE_MODEL ? {reasoning:{enabled:false}} : {}),
+        ...((selected === DEFAULT_FREE_MODEL || selected === 'openrouter/free') && format === 'json' ? {response_format:{type:'json_object'}} : {}),
       }),
       signal:AbortSignal.timeout(120000),
     });
@@ -51,8 +55,17 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
     const content = result?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new Error('OpenRouter returned no content');
     return content;
-  } finally {
-    release();
+    } finally {
+      release();
+    }
+  }
+  try {
+    return await send(selectedModel);
+  } catch (error) {
+    // Retry once, and only for a provider-specific shared-pool limit. Account
+    // limits, malformed responses, and other errors must not burn free quota.
+    if (error?.code !== 'OPENROUTER_PROVIDER_LIMIT') throw error;
+    return send('openrouter/free');
   }
 }
 
