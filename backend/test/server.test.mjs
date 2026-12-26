@@ -8,12 +8,16 @@ test('read-only API serves recorder data and handles upstream failures', async (
     if (method === 'preview') return {max_drawdown_bps:5, trace:[]};
     if (method === 'claim_status' && args[1] === '2') return {status:'Live',expires:'4102444800',step_cap:300,params:{path_len:8,limit_bps:100}};
     throw new Error('unavailable');
-  });
+  }, async () => ({ticks:[{price:'123',timestamp:42}],gaps:[],snapshotsAvailable:2}));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const ticks = await fetch(`${base}/api/ticks`);
   assert.deepEqual(await ticks.json(), {source:'real recorder', ticks:[{price:'123',timestamp:42}]});
+  const history = await (await fetch(`${base}/api/history`)).json();
+  assert.equal(history.ticks[0].timestamp, 42);
+  assert.equal(history.report.stale, true);
+  assert.equal((await (await fetch(`${base}/api/monitor`)).json()).snapshotsAvailable, 2);
   assert.equal((await fetch(`${base}/api/claims/1`)).status, 502);
   assert.equal((await fetch(`${base}/api/claims/18446744073709551616`)).status, 400);
   assert.equal((await fetch(`${base}/api/ticks`, {method:'POST',headers:{'Content-Type':'application/json'}})).status, 405);

@@ -1,0 +1,7 @@
+{
+  "name": "perihelion-keeper-scheduler",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "triggers": { "crons": ["2-59/5 * * * *"] }
+}
