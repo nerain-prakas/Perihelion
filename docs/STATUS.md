@@ -1,5 +1,15 @@
 # Project status
 
+## G4 144-tick website money path verified (December 26)
+
+Two different Varial Testnet accounts completed the website flow on the 144-tick core. The author committed claim 1 with 1 Testnet XLM, a 100 bps loss limit and a 171 bps step cap. The website's structured search tested 5/5 paths and found 180 bps drawdown on `[-171,171,0,0,0,0,0,0]`. The challenger signed the website refutation; Horizon confirmed success at ledger 6456495 and the contract reports `Refuted` with the stored path. Native-token transfer events show 0.95 XLM to the challenger and 0.05 XLM to a separate treasury. [Website claim](https://stellar.expert/explorer/testnet/tx/f6e5c87f61b32b274978b8bb817d13e276841339ad8dc03d67ba1c33bf0e1f1e) · [Website refutation and payout](https://stellar.expert/explorer/testnet/tx/a947b299a7c88199a457f1839be438218034f0288bcf7836f6c87074f2aa32a0).
+
+The scoped G4 website money path and real-data calibration are verified. This does not establish continuous uptime, comprehensive semantic coverage, or production readiness. The earlier notes below preserve historical evidence.
+
+## 144-tick Testnet deployment (December 26)
+
+The real recorder had 147 fresh contiguous ticks before deployment. Core `CCWEW4GFUQRR5YT3X2NPPC64O4IADEJEW7Y46GMQWZXKZCPHL3J7YQRE` uses the frozen Wasm and a 144-tick window. Claim 0 used a 171 bps step cap and 100 bps limit; a separate author and challenger completed a CLI refutation, with 180 bps preview drawdown. The payout events sent 0.95 XLM to the challenger and 0.05 XLM to treasury; these two roles used the same address. [Commit](https://stellar.expert/explorer/testnet/tx/19f11d9214effb084ec7650d3a2ea572a70e37290fe2192b845b537cc6fa6c8b) · [Refutation](https://stellar.expert/explorer/testnet/tx/b408b42a60f6954472fe10025d38e0a6a1f8eaa43a93db10db72065b5b1df432). The live website API returns this contract, window 144, and claim 0 as Refuted. Website wallet signing on this deployment remains unverified. Render recovered after a restart; the 502 root cause was not established.
+
 ## Hosted keeper and history (December 26)
 
 Cloudflare schedules the GitHub Testnet keeper every five minutes. The last 100 runs checked on December 26 succeeded; this is not a guarantee of continuous availability. Two GitHub release snapshots each retain at most 2,000 observations. The production Market page reads those saved snapshots, and `/api/monitor` reports freshness, gaps, contiguous observations and snapshot availability. At 12:18 UTC the history contained 1,518 ticks, 22 historical gaps and 104 contiguous ticks after the latest gap; the latest tick was 212 seconds old. The keeper marks its run failed if a new gap or stale data is detected. GitHub failure email depends on the owner's notification settings and does not detect a scheduler that fails to dispatch entirely.
