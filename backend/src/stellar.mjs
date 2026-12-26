@@ -10,9 +10,13 @@ export const stellarCli = process.env.STELLAR_CLI || (process.platform === 'win3
 export const stellarConfigDir = process.env.STELLAR_CONFIG_DIR || path.join(root, '.tools', 'stellar', 'config');
 export const config = {
   recorder: process.env.RECORDER_CONTRACT_ID || 'CCFLMKHYV7EVT7Q5FUCOHOTQQ4W6PZP37PZURQ54HYU6KA6SRPYGTS2S',
-  core: process.env.PERIHELION_CONTRACT_ID || 'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW',
+  core: process.env.PERIHELION_CONTRACT_ID || 'CCWEW4GFUQRR5YT3X2NPPC64O4IADEJEW7Y46GMQWZXKZCPHL3J7YQRE',
   source: process.env.STELLAR_SOURCE_ACCOUNT || 'GA46KC7MUFTG7CK2LULHG62ECUOI3TEKOKR6YFUXFXI4EGQBWMVZCYMZ',
 };
+const windowValue = process.env.PERIHELION_WINDOW;
+if (windowValue !== undefined && (!/^\d+$/.test(windowValue) || Number(windowValue) < 2 || Number(windowValue) > 288)) throw new Error('PERIHELION_WINDOW must be an integer between 2 and 288');
+const knownWindows = {'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW':13, 'CCWEW4GFUQRR5YT3X2NPPC64O4IADEJEW7Y46GMQWZXKZCPHL3J7YQRE':144};
+config.window = windowValue === undefined ? (knownWindows[config.core] ?? null) : Number(windowValue);
 if (process.env.STELLAR_NETWORK && process.env.STELLAR_NETWORK !== 'testnet') throw new Error('Only Stellar Testnet is supported');
 
 // Read-only RPC simulation; the source is a public account, never a secret.

@@ -95,7 +95,8 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
     setCommitQuote({draft:strategy, funds});
     if (funds.missing || funds.balance <= funds.reserve + funds.liabilities + stake) return;
     const client = await claimClient(wallet);
-    const transaction = await client.commit_claim({author:wallet, rules:toContractStrategy(strategy), params:claimParams, stake, duration});
+    const params = {...claimParams, limit_bps:calibration?.window === 144 ? 100 : claimParams.limit_bps};
+    const transaction = await client.commit_claim({author:wallet, rules:toContractStrategy(strategy), params, stake, duration});
     const {transactionData} = transaction.simulationData;
     if (!transaction.built) throw Error('Testnet did not return a transaction fee estimate.');
     const resources = transactionData.resources();
@@ -253,7 +254,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
           {calibration?.draft === draft && <div>
             <p>Read-only Testnet estimate · {calibration.window < 144 ? 'short-window demo calibration' : 'real-data calibration'} · {calibration.window} ticks · {calibration.cap} bps step cap</p>
             {calibration.gap && <p>Calibration includes a known keeper gap.</p>}
-            <p>Latest tick {new Date(calibration.latest*1000).toISOString()} · 1 Testnet XLM stake · 300 bps loss limit · unlock eligible one hour after confirmation</p>
+            <p>Latest tick {new Date(calibration.latest*1000).toISOString()} · 1 Testnet XLM stake · {calibration.window === 144 ? 100 : claimParams.limit_bps} bps loss limit · unlock eligible one hour after confirmation</p>
             {Date.now() - calibration.latest*1000 > 900000 && <p>The latest tick is over 15 minutes old. Refresh calibration after the recorder updates.</p>}
             <Button label="Estimate network fee" isDisabled={!wallet || busy || challenging || Date.now() - calibration.latest*1000 > 900000} clickAction={() => act(() => previewCommit(draft))}/>
             {quote && <div aria-live="polite">
