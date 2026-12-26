@@ -1,4 +1,4 @@
-import {readFile, writeFile} from 'node:fs/promises';
+import {appendFile, readFile, writeFile} from 'node:fs/promises';
 import {mergeTicks} from '../backend/src/indexer.mjs';
 import {config, readContract} from '../backend/src/stellar.mjs';
 
@@ -19,5 +19,12 @@ await writeFile('ticks.json', JSON.stringify({recorder:config.recorder, ...retai
 const latest = retained.ticks.at(-1);
 const age = latest ? Math.floor(Date.now()/1000) - latest.timestamp : null;
 const newGaps = previous === null ? [] : merged.gaps.filter(gap => gap.before > previous);
-console.log(JSON.stringify({checkedAt:new Date().toISOString(), count:retained.ticks.length, latest:latest?.timestamp ?? null, ageSeconds:age, gaps:retained.gaps.length, newGaps}));
-if (age === null || age > 900 || age < -60 || newGaps.length) process.exitCode = 2;
+const checkedAt = new Date().toISOString();
+const unhealthy = age === null || age > 900 || age < -60 || newGaps.length > 0;
+const lastGap = retained.gaps.at(-1);
+const contiguous = lastGap ? retained.ticks.filter(tick => tick.timestamp >= lastGap.before).length : retained.ticks.length;
+console.log(JSON.stringify({checkedAt, count:retained.ticks.length, latest:latest?.timestamp ?? null, ageSeconds:age, gaps:retained.gaps.length, contiguousTicks:contiguous, newGaps}));
+if (process.env.GITHUB_STEP_SUMMARY) {
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `## Keeper history report\n\n- Checked: ${checkedAt}\n- History status: ${unhealthy ? 'Unhealthy' : 'Healthy'}\n- Latest tick age: ${age === null ? 'unavailable' : `${age} seconds`}\n- Retained observations: ${retained.ticks.length} / 2000\n- Consecutive observations since last gap: ${contiguous}\n- Historical gaps: ${retained.gaps.length}; new gaps: ${newGaps.length}\n`);
+}
+if (unhealthy) process.exitCode = 2;

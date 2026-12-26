@@ -680,7 +680,7 @@ mod tests {
             token::Client::new(&env, &token).balance(&author),
             base - MIN_STAKE
         );
-        if wasm && stress_window == 1 && kind == 0 {
+        if wasm && stress_window > 0 {
             let claim = client.claim_status(&id).unwrap();
             let mut seed = 0x12_34_56_78_u32;
             for _ in 0..30 {
@@ -714,7 +714,7 @@ mod tests {
                     );
                 }
             }
-            std::println!("local native/Wasm equivalence: 30/30 traces matched (one strategy)");
+            std::println!("local native/Wasm equivalence: 30/30 traces matched (indicator={kind}, window={stress_window})");
         }
         if expiry {
             assert!(client.try_settle_expiry(&id).is_err());

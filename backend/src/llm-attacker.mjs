@@ -1,8 +1,8 @@
 import './env.mjs';
-import {ollamaChat} from './ollama.mjs';
+import {modelChat} from './model.mjs';
 
 // The model proposes a path only; the contract preview validates and judges it.
-export async function llmAttack(claim, simulate, {chat = ollamaChat} = {}) {
+export async function llmAttack(claim, simulate, {chat = modelChat} = {}) {
   if (!claim || claim.status !== 'Live') throw new Error('Claim is not live');
   const content = JSON.stringify({strategy:claim.strategy, params:claim.params, step_cap:claim.step_cap});
   const answer = await chat([
