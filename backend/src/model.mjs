@@ -4,6 +4,23 @@ import {acquireCloudQuota, ollamaChat} from './ollama.mjs';
 // model variants. It never enables paid fallback or accepts a caller URL.
 const DEFAULT_FREE_MODEL = 'google/gemma-4-31b-it:free';
 
+async function openRouterRateLimit(response) {
+  let metadata;
+  try { metadata = (await response.json())?.error?.metadata; } catch { /* Use a generic message for malformed upstream responses. */ }
+  const source = metadata?.limit_source;
+  let message = source === 'upstream_provider_shared_pool'
+    ? 'OpenRouter model provider is rate limited; try again later'
+    : source === 'openrouter_free_tier_per_minute'
+      ? 'OpenRouter free-model account rate limit reached; try again later'
+      : 'OpenRouter request rate limited; try again later';
+  const header = response.headers?.get?.('retry-after');
+  const candidate = metadata?.retry_after_seconds ?? (typeof header === 'string' && /^\d+$/.test(header) ? Number(header) : undefined);
+  if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 1 && candidate <= 86400) {
+    message += ` (retry in ${Math.ceil(candidate)} seconds)`;
+  }
+  return new Error(message);
+}
+
 export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MODEL, format, request = fetch} = {}) {
   if (!apiKey) throw new Error('OpenRouter API key is required');
   if (model !== 'openrouter/free' && !/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*:free$/i.test(model)) {
@@ -27,7 +44,7 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
       signal:AbortSignal.timeout(120000),
     });
     if (!response.ok) {
-      if (response.status === 429) throw new Error('OpenRouter free model quota or rate limit reached; try again later');
+      if (response.status === 429) throw await openRouterRateLimit(response);
       throw new Error(`OpenRouter request failed (${response.status})`);
     }
     const result = await response.json();

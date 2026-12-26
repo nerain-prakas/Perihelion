@@ -23,7 +23,20 @@ test('OpenRouter sends authenticated requests to the fixed endpoint using a free
   assert.equal(JSON.parse(sent.options.body).model, 'google/gemma-4-31b-it:free');
   await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', model:'openai/gpt-4o', request}), /must be/);
   await assert.rejects(() => openRouterChat(messages, {model:'openrouter/free', request}), /API key/);
-  await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', model:'vendor/example:free', request:async () => ({ok:false, status:429})}), /quota or rate limit/);
+  await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', model:'vendor/example:free', request:async () => ({ok:false, status:429})}), /request rate limited/);
+});
+
+test('OpenRouter rate limits disclose only allowlisted causes and bounded numeric retry delays', async () => {
+  const messages = [{role:'user',content:'test'}];
+  const call = (metadata, header) => openRouterChat(messages, {apiKey:'test-key', request:async () => ({
+    ok:false, status:429,
+    headers:{get:() => header},
+    json:async () => ({error:{message:'sensitive upstream message', metadata}}),
+  })});
+  await assert.rejects(() => call({limit_source:'upstream_provider_shared_pool', retry_after_seconds:59}), {message:'OpenRouter model provider is rate limited; try again later (retry in 59 seconds)'});
+  await assert.rejects(() => call({limit_source:'openrouter_free_tier_per_minute'}, '10'), {message:'OpenRouter free-model account rate limit reached; try again later (retry in 10 seconds)'});
+  await assert.rejects(() => call({limit_source:'sensitive injected text', retry_after_seconds:1000000}, '1000000'), {message:'OpenRouter request rate limited; try again later'});
+  await assert.rejects(() => call({limit_source:'upstream_provider_shared_pool', retry_after_seconds:'secret'}), {message:'OpenRouter model provider is rate limited; try again later'});
 });
 
 test('provider selection routes compiler and attacker chat to OpenRouter configuration', async () => {

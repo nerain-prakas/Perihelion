@@ -9,6 +9,11 @@ import { llmAttack } from './llm-attacker.mjs';
 import { challengeDraft } from './draft-replay.mjs';
 import {loadHistory, historyReport} from './history.mjs';
 
+export function isSafeOpenRouterRateLimit(message) {
+  const match = /^(OpenRouter model provider is rate limited; try again later|OpenRouter free-model account rate limit reached; try again later|OpenRouter request rate limited; try again later)(?: \(retry in ([1-9]\d{0,4}) seconds\))?$/.exec(message);
+  return !!match && (!match[2] || Number(match[2]) <= 86400);
+}
+
 // Do not log exception messages, stack traces, URLs, request contents or CLI
 // stderr: upstream failures can contain credentials and other private data.
 function logUpstreamFailure(route, error) {
@@ -98,7 +103,7 @@ export function createServer(read = readContract, history = loadHistory) {
         catch (error) {
           const message = error instanceof Error ? error.message : '';
           const cloudMessages = new Set(['Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later', 'Cloud model provider is not supported', 'Cloud model hourly limit must be between 1 and 60', 'OpenRouter API key is required', 'OpenRouter model must be openrouter/free or a :free model', 'OpenRouter free model quota or rate limit reached; try again later', 'OpenRouter returned no content']);
-          const safe = cloudMessages.has(message) || /^OpenRouter request failed \([1-5]\d\d\)$/.test(message) || /^(Ollama |Only Ollama|Engine validator unavailable|Engine rejected draft|Draft too large|Invalid strategy description)/.test(message);
+          const safe = cloudMessages.has(message) || isSafeOpenRouterRateLimit(message) || /^OpenRouter request failed \([1-5]\d\d\)$/.test(message) || /^(Ollama |Only Ollama|Engine validator unavailable|Engine rejected draft|Draft too large|Invalid strategy description)/.test(message);
           res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Strategy generation failed. Check the backend logs and Ollama connection.'}));
           return;
         }
