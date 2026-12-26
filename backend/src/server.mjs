@@ -7,6 +7,7 @@ import { randomSearch } from './random-attacker.mjs';
 import { compileDraft } from './compiler.mjs';
 import { llmAttack } from './llm-attacker.mjs';
 import { challengeDraft } from './draft-replay.mjs';
+import {loadHistory, historyReport} from './history.mjs';
 
 // Claim 0 on this deployment used the documented post-outage window.
 function labelCalibration(id, claim) {
@@ -15,7 +16,7 @@ function labelCalibration(id, claim) {
     : claim;
 }
 
-export function createServer(read = readContract) {
+export function createServer(read = readContract, history = loadHistory) {
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     const url = new URL(req.url, 'http://localhost');
@@ -46,8 +47,12 @@ export function createServer(read = readContract) {
         let ticks;
         let warmupSource = 'Testnet recorder';
         try {
+          const saved = await history();
+          if (saved.ticks.length >= 20) { ticks = saved.ticks; warmupSource = 'Saved Testnet price history'; }
+        } catch { /* Fall back to local index and recorder. */ }
+        try {
           const index = JSON.parse(await readFile(process.env.TICK_INDEX_FILE || new URL('../data/ticks.json', import.meta.url), 'utf8'));
-          if (index.recorder === config.recorder && Array.isArray(index.ticks) && index.ticks.length >= 20) {
+          if (index.recorder === config.recorder && Array.isArray(index.ticks) && index.ticks.length >= 20 && (!ticks || Number(index.ticks.at(-1)?.timestamp) > Number(ticks.at(-1)?.timestamp))) {
             ticks = index.ticks;
             warmupSource = 'Indexed Testnet recorder';
           }
@@ -118,6 +123,8 @@ export function createServer(read = readContract) {
         contract:config.core, window:config.core === 'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW' ? 13 : null,
       };
       else if (pathname === '/api/ticks') result = {source:'real recorder', ticks:await read(config.recorder, 'ticks')};
+      else if (pathname === '/api/history') { const saved = await history(); result = {source:'saved Testnet recorder history', ...saved, report:historyReport(saved)}; }
+      else if (pathname === '/api/monitor') { const saved = await history(); result = historyReport(saved); }
       else if (pathname === '/api/hall') {
         const start = url.searchParams.get('start') ?? '0', limit = url.searchParams.get('limit') ?? '20';
         if (!/^(0|[1-9]\d{0,19})$/.test(start) || BigInt(start) > 18446744073709551615n || !/^[1-9]\d?$/.test(limit) || Number(limit) > 50) { res.writeHead(400).end(JSON.stringify({error:'invalid pagination'})); return; }

@@ -33,6 +33,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const [hall, setHall] = useState<[string | number, Claim][] | null>(null);
   const [hallLoading, setHallLoading] = useState(false);
   const [ticks, setTicks] = useState<Tick[]>([]);
+  const [tickReport, setTickReport] = useState<{stale:boolean; gapCount:number; contiguousTicks:number; snapshotsAvailable:number} | null>(null);
   const [claimId, setClaimId] = useState(() => new URLSearchParams(location.search).get('id') ?? '0');
   const [claim, setClaim] = useState<Claim | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
@@ -136,7 +137,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
     if (action !== 'commit') await loadClaim();
   }
   useEffect(() => {
-    if (page === '/market') json<{ticks:Tick[]}>('/api/ticks').then(value => setTicks(value.ticks))
+    if (page === '/market') json<{ticks:Tick[]; report:{stale:boolean; gapCount:number; contiguousTicks:number; snapshotsAvailable:number}}>('/api/history').then(value => {setTicks(value.ticks); setTickReport(value.report);})
       .catch(() => setError('Unable to reach the Testnet API.')).finally(() => setLoadingTicks(false));
   }, [page]);
   useEffect(() => {
@@ -208,7 +209,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       </div>
     </header>
     </div>
-    {page === '/market' && <Section><VStack gap={3}><Heading level={2}>Recorded market ticks</Heading><Text type="supporting">The recorder stores a rolling on-chain history. Gaps are possible.</Text>{loadingTicks ? <div className="page-loader" data-page="/market" role="status">Reading recorded prices…</div> : ticks.length ? <><Text>Observations: {ticks.length}</Text><Text>Latest raw price: {ticks[ticks.length-1].price}</Text><Text>Latest timestamp: {new Date(ticks[ticks.length-1].timestamp * 1000).toISOString()}</Text></> : <Text>No ticks loaded.</Text>}</VStack></Section>}
+    {page === '/market' && <Section><VStack gap={3}><Heading level={2}>Recorded market ticks</Heading><Text type="supporting">Saved rolling Testnet history. Gaps are possible.</Text>{loadingTicks ? <div className="page-loader" data-page="/market" role="status">Reading recorded prices…</div> : ticks.length ? <><Text>Observations: {ticks.length}</Text><Text>Latest raw price: {ticks[ticks.length-1].price}</Text><Text>Latest timestamp: {new Date(ticks[ticks.length-1].timestamp * 1000).toISOString()}</Text>{tickReport && <><Text>Data status: {tickReport.stale ? 'Stale' : 'Fresh'}</Text><Text>Recorded gaps: {tickReport.gapCount} · Ticks since latest gap: {tickReport.contiguousTicks} · Snapshots available: {tickReport.snapshotsAvailable}/2</Text></>}</> : <Text>No ticks loaded.</Text>}</VStack></Section>}
     {page === '/hall' && <section className="strategy-panel">
       <h2>Refuted claims</h2>
       <p>Each page scans 20 claim IDs on the Testnet contract.</p>
