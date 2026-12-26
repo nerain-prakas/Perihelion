@@ -1,5 +1,15 @@
 # Project status
 
+## G4 operational and test update (December 26)
+
+The hosted website's monitor returned 1,581 saved observations, 167 consecutive observations after the latest historical gap, two available snapshots and a fresh latest tick at 17:35 UTC. Twelve consecutive Cloudflare-dispatched keeper runs succeeded at five-minute intervals through 17:32 UTC. These observations confirm operation over the sampled period, not uninterrupted future availability. The keeper now adds a compact history and gap report to each GitHub Actions run summary, without retaining another growing history.
+
+The core Wasm was rebuilt from current source with Stellar CLI 30.1.0. In a local Soroban harness, 180 complete native/Wasm replay traces matched for SMA, high and low indicators at windows 1 and 20; all six payout/resource exercises passed. This is broader coverage, not exhaustive semantic validation or a new Testnet equivalence check. The rebuilt Wasm was not independently compared to the deployed contract's Wasm.
+
+The live Render health and website deployment endpoints returned HTTP 200. Render logs around the earlier 502 did not establish its cause. Free-plan idle spin-down is a possible contributor, not a verified diagnosis; recovery after restart does not prove the issue is fixed. Independent watchdog and email monitoring have been configured, but delivery to the recipient has not been independently confirmed.
+
+The 144-tick website claim, separate-account refutation and payout and the real-data calibration remain verified as documented below. The full G4 gate is not independently confirmed: operational reliability over time and broader live semantic coverage remain open. Historical sections below describe conditions at their stated times.
+
 ## G4 144-tick website money path verified (December 26)
 
 Two different Varial Testnet accounts completed the website flow on the 144-tick core. The author committed claim 1 with 1 Testnet XLM, a 100 bps loss limit and a 171 bps step cap. The website's structured search tested 5/5 paths and found 180 bps drawdown on `[-171,171,0,0,0,0,0,0]`. The challenger signed the website refutation; Horizon confirmed success at ledger 6456495 and the contract reports `Refuted` with the stored path. Native-token transfer events show 0.95 XLM to the challenger and 0.05 XLM to a separate treasury. [Website claim](https://stellar.expert/explorer/testnet/tx/f6e5c87f61b32b274978b8bb817d13e276841339ad8dc03d67ba1c33bf0e1f1e) · [Website refutation and payout](https://stellar.expert/explorer/testnet/tx/a947b299a7c88199a457f1839be438218034f0288bcf7836f6c87074f2aa32a0).

@@ -9,6 +9,18 @@ import { llmAttack } from './llm-attacker.mjs';
 import { challengeDraft } from './draft-replay.mjs';
 import {loadHistory, historyReport} from './history.mjs';
 
+// Do not log exception messages, stack traces, URLs, request contents or CLI
+// stderr: upstream failures can contain credentials and other private data.
+function logUpstreamFailure(route, error) {
+  const safeCodes = new Set(['ENOENT', 'EACCES', 'ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER']);
+  const names = new Set(['Error', 'TypeError', 'SyntaxError', 'AbortError', 'TimeoutError']);
+  const detail = {event:'upstream_failure', route, kind:names.has(error?.name) ? error.name : 'unknown'};
+  if (safeCodes.has(error?.code)) detail.code = error.code;
+  else if (Number.isInteger(error?.code) && error.code >= 0 && error.code <= 255) detail.exitCode = error.code;
+  if (error?.killed === true) detail.killed = true;
+  console.error(JSON.stringify(detail));
+}
+
 // Claim 0 on this deployment used the documented post-outage window.
 function labelCalibration(id, claim) {
   return config.core === 'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW' && String(id) === '0' && claim
@@ -21,6 +33,11 @@ export function createServer(read = readContract, history = loadHistory) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
+    const route = /^\/api\/claims\/\d+\/preview$/.test(pathname) ? 'claim_preview' :
+      /^\/api\/claims\/\d+\/search$/.test(pathname) ? 'claim_search' :
+      /^\/api\/claims\/\d+\/llm-search$/.test(pathname) ? 'claim_llm_search' :
+      /^\/api\/claims\//.test(pathname) ? 'claim' :
+      ({'/api/ticks':'ticks', '/api/history':'history', '/api/monitor':'monitor', '/api/hall':'hall', '/api/draft/challenge':'draft_challenge'}[pathname] ?? 'other');
     try {
       if (req.method === 'POST' && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) { res.writeHead(415).end(JSON.stringify({error:'JSON content type required'})); return; }
       let result;
@@ -33,7 +50,7 @@ export function createServer(read = readContract, history = loadHistory) {
         req.on('close', () => { closed = true; clearTimeout(timer); });
         const poll = async () => {
           try { const ticks = await read(config.recorder, 'ticks'); if (!closed) res.write(`event: ticks\ndata: ${JSON.stringify({source:'real recorder', ticks})}\n\n`); }
-          catch { if (!closed) res.write('event: error\ndata: {"error":"Testnet read failed"}\n\n'); }
+          catch (error) { logUpstreamFailure('events', error); if (!closed) res.write('event: error\ndata: {"error":"Testnet read failed"}\n\n'); }
           if (!closed) timer = setTimeout(poll, 30000);
         };
         poll();
@@ -80,7 +97,8 @@ export function createServer(read = readContract, history = loadHistory) {
         try { result = await compileDraft(parsed.description); }
         catch (error) {
           const message = error instanceof Error ? error.message : '';
-          const safe = /^(Ollama |Only Ollama|Engine validator unavailable|Engine rejected draft|Draft too large|Invalid strategy description)/.test(message);
+          const cloudMessages = new Set(['Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later', 'Cloud model provider is not supported', 'Cloud model hourly limit must be between 1 and 60', 'OpenRouter API key is required', 'OpenRouter model must be openrouter/free or a :free model', 'OpenRouter free model quota or rate limit reached; try again later', 'OpenRouter returned no content']);
+          const safe = cloudMessages.has(message) || /^OpenRouter request failed \([1-5]\d\d\)$/.test(message) || /^(Ollama |Only Ollama|Engine validator unavailable|Engine rejected draft|Draft too large|Invalid strategy description)/.test(message);
           res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Strategy generation failed. Check the backend logs and Ollama connection.'}));
           return;
         }
@@ -137,7 +155,8 @@ export function createServer(read = readContract, history = loadHistory) {
         if (result === null) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
       } else { res.writeHead(404).end(JSON.stringify({error:'not found'})); return; }
       res.writeHead(200).end(JSON.stringify(result));
-    } catch {
+    } catch (error) {
+      logUpstreamFailure(route, error);
       res.writeHead(502).end(JSON.stringify({error:'Testnet read failed'}));
     }
   });

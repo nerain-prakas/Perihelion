@@ -507,7 +507,11 @@ Create `.env` files from `.env.example` in `backend/` and `frontend/`.
 | `OLLAMA_MODEL` | backend | Ollama model name available to your account or local server |
 | `OLLAMA_API_KEY` | backend | Ollama Cloud key; leave blank for local inference |
 
-Only the Ollama variables are used by the current draft adapter; the older `LLM_*` variables above describe planned configuration. Copy `backend/.env.example` to `backend/.env`, configure the model and (for cloud) key locally, then restart the API. Ollama Cloud may charge usage credits and does not currently support structured outputs; drafts are parsed and checked by the Rust engine, and require human review. Local Ollama needs a downloaded model. No key belongs in the frontend or Git.
+For Ollama, copy `backend/.env.example` to `backend/.env`, configure the model and (for cloud) key locally, then restart the API. Ollama Cloud may charge usage credits and does not currently support structured outputs; drafts are parsed and checked by the Rust engine, and require human review. Local Ollama needs a downloaded model.
+
+For OpenRouter, set `LLM_PROVIDER=openrouter`, `OPENROUTER_MODEL=openrouter/free`, and the server-side `OPENROUTER_API_KEY`. The adapter accepts only `openrouter/free` or a specific model ID ending in `:free`; it does not configure paid-model fallbacks. Free models have provider-imposed usage limits and availability varies. See [OpenRouter's free model guidance](https://openrouter.ai/collections/free-models). Store the key only in backend secrets, never in the frontend or Git. Only the listed `LLM_PROVIDER` and `LLM_MAX_REQUESTS_PER_HOUR` settings are currently implemented; other `LLM_*` settings in the table above are planned.
+
+Cloud requests are limited to one at a time and 10 per rolling hour per backend process by default. `LLM_MAX_REQUESTS_PER_HOUR` can set a limit from 1 to 60. This is an abuse deterrent, not a hard account spending limit: it resets on process restart and is not shared between instances. Set an account-level provider spending cap or use an account with no paid credits before exposing the service publicly. Public users share the limit.
 
 **Never commit secrets.** Use Testnet keys only.
 
