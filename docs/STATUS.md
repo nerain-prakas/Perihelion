@@ -1,5 +1,11 @@
 # Project status
 
+## Hosted keeper and history (December 26)
+
+Cloudflare schedules the GitHub Testnet keeper every five minutes. The last 100 runs checked on December 26 succeeded; this is not a guarantee of continuous availability. Two GitHub release snapshots each retain at most 2,000 observations. The production Market page reads those saved snapshots, and `/api/monitor` reports freshness, gaps, contiguous observations and snapshot availability. At 12:18 UTC the history contained 1,518 ticks, 22 historical gaps and 104 contiguous ticks after the latest gap; the latest tick was 212 seconds old. The keeper marks its run failed if a new gap or stale data is detected. GitHub failure email depends on the owner's notification settings and does not detect a scheduler that fails to dispatch entirely.
+
+The website and history API are deployed. The free Render service can sleep. Continuous monitoring and operational reliability remain unproven; the W=144 uninterrupted calibration requirement and the complete G4 gate have not been independently confirmed.
+
 The Strategy Arena and Testnet Claims now use a Three.js scroll flythrough. The camera passes foreground ruins and climbs into an overhead view before the page continues to the workspace. Headless Chrome captured the Strategy Arena at the opening frame and after 550 pixels of scroll, reaching 97% of the camera path. The capture used software WebGL and does not measure hardware frame rate.
 
 ## G4 website money path verified

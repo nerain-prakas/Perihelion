@@ -120,7 +120,7 @@ export function createServer(read = readContract, history = loadHistory) {
       } else if (req.method !== 'GET') { res.writeHead(405).end(JSON.stringify({error:'method not allowed'})); return; }
       else if (pathname === '/api/health') result = {network:'testnet', status:'ok'};
       else if (pathname === '/api/deployment') result = {
-        contract:config.core, window:config.core === 'CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW' ? 13 : null,
+        contract:config.core, window:config.window,
       };
       else if (pathname === '/api/ticks') result = {source:'real recorder', ticks:await read(config.recorder, 'ticks')};
       else if (pathname === '/api/history') { const saved = await history(); result = {source:'saved Testnet recorder history', ...saved, report:historyReport(saved)}; }
