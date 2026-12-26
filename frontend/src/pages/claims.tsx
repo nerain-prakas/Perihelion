@@ -251,7 +251,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
           <Button label="Challenge draft and watch" variant="primary" clickAction={() => challengeDraft()} isDisabled={challenging}/>
           <Button label="Preview claim calibration" isDisabled={busy || challenging} clickAction={() => act(() => previewCalibration(draft))}/>
           {calibration?.draft === draft && <div>
-            <p>Read-only Testnet estimate · short-window demo calibration · {calibration.window} ticks · {calibration.cap} bps step cap</p>
+            <p>Read-only Testnet estimate · {calibration.window < 144 ? 'short-window demo calibration' : 'real-data calibration'} · {calibration.window} ticks · {calibration.cap} bps step cap</p>
             {calibration.gap && <p>Calibration includes a known keeper gap.</p>}
             <p>Latest tick {new Date(calibration.latest*1000).toISOString()} · 1 Testnet XLM stake · 300 bps loss limit · unlock eligible one hour after confirmation</p>
             {Date.now() - calibration.latest*1000 > 900000 && <p>The latest tick is over 15 minutes old. Refresh calibration after the recorder updates.</p>}
