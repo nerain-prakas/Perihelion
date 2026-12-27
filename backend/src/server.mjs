@@ -102,7 +102,7 @@ export function createServer(read = readContract, history = loadHistory, attack 
         try { result = await compileDraft(parsed.description); }
         catch (error) {
           const message = error instanceof Error ? error.message : '';
-          const cloudMessages = new Set(['Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later', 'Cloud model provider is not supported', 'Cloud model hourly limit must be between 1 and 60', 'OpenRouter API key is required', 'OpenRouter model must be openrouter/free or a :free model', 'OpenRouter free model quota or rate limit reached; try again later', 'OpenRouter returned no content']);
+          const cloudMessages = new Set(['Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later', 'Cloud model provider is not supported', 'Cloud model hourly limit must be between 1 and 60', 'OpenRouter API key is required', 'OpenRouter model must be openrouter/free or a :free model', 'OpenRouter free model quota or rate limit reached; try again later', 'OpenRouter returned no content', 'OpenRouter temporarily unavailable; try again later']);
           const safe = cloudMessages.has(message) || isSafeOpenRouterRateLimit(message) || /^OpenRouter request failed \([1-5]\d\d\)$/.test(message) || /^(Ollama |Only Ollama|Engine validator unavailable|Engine rejected draft|Draft too large|Invalid strategy description)/.test(message);
           res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Strategy generation failed. Check the backend logs and Ollama connection.'}));
           return;
@@ -115,7 +115,7 @@ export function createServer(read = readContract, history = loadHistory, attack 
         try { result = await attack(claim, path => read(config.core, 'preview', ['--id', llmSearch[1], '--path', JSON.stringify(path)])); }
         catch (error) {
           const message = error instanceof Error ? error.message : '';
-          const allowed = new Set(['Model did not return a JSON path', 'Model proposed an invalid path', 'Proposed path too large', 'Invalid preview response', 'OpenRouter returned no content', 'OpenRouter API key is required', 'Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later']);
+          const allowed = new Set(['Model did not return a JSON path', 'Model proposed an invalid path', 'Proposed path too large', 'Invalid preview response', 'OpenRouter returned no content', 'OpenRouter temporarily unavailable; try again later', 'OpenRouter API key is required', 'Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later']);
           const safe = allowed.has(message) || isSafeOpenRouterRateLimit(message) || /^OpenRouter request failed \([1-5]\d\d\)$/.test(message);
           if (!safe) logUpstreamFailure('claim_llm_search', error);
           res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Cloud attacker or Testnet preview failed'}));
@@ -138,8 +138,8 @@ export function createServer(read = readContract, history = loadHistory, attack 
             const step = Math.floor(claim.step_cap * fraction);
             return [-step, step, 0, 0, 0, 0, 0, 0];
           });
-          result = await randomSearch(claim, simulate, {...parsed, calls:candidates.length, candidates});
-        } else result = await randomSearch(claim, simulate, parsed);
+          result = await randomSearch(claim, simulate, {...parsed, calls:candidates.length, candidates, measureTiming:true});
+        } else result = await randomSearch(claim, simulate, {...parsed, measureTiming:true});
       } else if (req.method === 'POST' && preview) {
         if (BigInt(preview[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
         let body = '';

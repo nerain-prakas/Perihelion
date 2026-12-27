@@ -174,7 +174,10 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         const result = await response.json() as Omit<Search, 'source'>;
         setSearch({...result, source:mode === 'baseline' ? 'Random baseline' : 'Structured challenger'});
       }
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Search could not run.'); }
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Search could not run.';
+      setError(mode === 'cloud' ? `${message} You can still run the structured challenger or random baseline.` : message);
+    }
   }
   async function compile() {
     setCompiling(true);

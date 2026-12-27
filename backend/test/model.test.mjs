@@ -80,6 +80,23 @@ test('empty model output triggers only one free-router retry', async () => {
   assert.equal(attempts, 2);
 });
 
+test('temporary provider outage retries once and reports failure safely', async () => {
+  const messages = [{role:'user',content:'test'}];
+  let attempts = 0;
+  const result = await openRouterChat(messages, {apiKey:'test-key', acquire:() => () => {}, request:async () => {
+    attempts++;
+    return attempts === 1 ? {ok:false, status:503} : {ok:true, json:async () => ({choices:[{message:{content:'ok'}}]})};
+  }});
+  assert.equal(result, 'ok');
+  assert.equal(attempts, 2);
+  attempts = 0;
+  await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', acquire:() => () => {}, request:async () => {
+    attempts++;
+    throw new DOMException('private endpoint detail', 'TimeoutError');
+  }}), {message:'OpenRouter temporarily unavailable; try again later'});
+  assert.equal(attempts, 2);
+});
+
 test('provider selection routes compiler and attacker chat to OpenRouter configuration', async () => {
   const before = {provider:process.env.LLM_PROVIDER, model:process.env.OPENROUTER_MODEL, key:process.env.OPENROUTER_API_KEY, fetch:globalThis.fetch};
   try {

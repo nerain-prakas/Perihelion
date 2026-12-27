@@ -12,7 +12,7 @@
 
 > **Status honesty note.** This README describes the intended design and the hackathon scope. Items are marked `[ ]` (planned) or `[x]` (done). Update the checkboxes as you build. Anything in **"Assumptions to verify"** has not been confirmed on Testnet.
 
-> **Current implementation:** The G2 stress matrix and G3 Testnet money path passed. A later real-recorder demonstration used **short-window demo calibration** with a keeper outage in its history; see [docs/STATUS.md](docs/STATUS.md). The browser supports draft replay, claim inspection, and Freighter transaction preparation. Signed website transactions and hosted keeper operation still need verification.
+> **Current implementation:** The W=144 Testnet deployment has completed browser-signed claim creation, separate-account refutation and payout, and expiry settlement using Varial. The browser also ran the structured challenger, random baseline and cloud attacker on a live claim; see [docs/G4_CHECKLIST.md](docs/G4_CHECKLIST.md) and [docs/STATUS.md](docs/STATUS.md). The Cloudflare-scheduled keeper, rolling history and alert emails have been observed working. Free hosting and model providers can be unavailable; this is not a production-readiness or uptime guarantee.
 >
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
@@ -455,9 +455,7 @@ Then initialize with the oracle address, asset and stake token (see [Configurati
 
 ### 5. Start the tick keeper first
 
-```bash
-npm run keeper --prefix backend
-```
+The hosted Testnet keeper is dispatched by Cloudflare every five minutes. For a local keeper, configure `PERIHELION_TICK_CONTRACT`, a funded Testnet `KEEPER_IDENTITY` and the Stellar CLI, then run `node scripts/keeper.mjs`.
 
 Starting early matters: the calibration window needs recorded ticks, and the forward record needs time.
 
@@ -472,13 +470,13 @@ npm run dev --prefix frontend
 
 | Item | Address |
 |---|---|
-| PerihelionCore | `CAK6R75HLLE3GYVPUZJY34K6ZSFEGCVLYUQOGNDAUCSYBL736EHHFHFW` (Testnet, W=13 short-window demo) |
-| Stake token | `<TBD>` |
+| PerihelionCore | `CCWEW4GFUQRR5YT3X2NPPC64O4IADEJEW7Y46GMQWZXKZCPHL3J7YQRE` (Testnet, W=144) |
+| Stake token | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` (Testnet native XLM SAC) |
 | Oracle | see below |
 
 ### Reflector Testnet feeds
 
-The addresses below are listed in [Stellar's oracle documentation](https://developers.stellar.org/docs/data/oracles/oracle-providers#deployed-reflector-public-oracles). On 17 December 2026, a [Testnet transaction](https://stellar.expert/explorer/testnet/tx/850f43494216c058fc9a7fc33fdee7de2671c8cdfef9ba3e0a68a6b872ec5420) called the external feed through the deployed oracle probe and returned an XLM price. The keeper script exists and still needs an always-on host.
+The addresses below are listed in [Stellar's oracle documentation](https://developers.stellar.org/docs/data/oracles/oracle-providers#deployed-reflector-public-oracles). On 17 December 2026, a [Testnet transaction](https://stellar.expert/explorer/testnet/tx/850f43494216c058fc9a7fc33fdee7de2671c8cdfef9ba3e0a68a6b872ec5420) called the external feed through the deployed oracle probe and returned an XLM price. The hosted keeper is scheduled externally; its observed operation and limitations are documented in [STATUS.md](docs/STATUS.md).
 
 | Feed | Address |
 |---|---|
@@ -509,7 +507,7 @@ Create `.env` files from `.env.example` in `backend/` and `frontend/`.
 
 For Ollama, copy `backend/.env.example` to `backend/.env`, configure the model and (for cloud) key locally, then restart the API. Ollama Cloud may charge usage credits and does not currently support structured outputs; drafts are parsed and checked by the Rust engine, and require human review. Local Ollama needs a downloaded model.
 
-For OpenRouter, set `LLM_PROVIDER=openrouter`, `OPENROUTER_MODEL=google/gemma-4-31b-it:free`, and the server-side `OPENROUTER_API_KEY`. This free instruct model is requested with optional reasoning disabled and JSON output for the compiler, reducing the chance that reasoning consumes the output budget. For compatibility the adapter accepts `openrouter/free` but initially resolves it to that same model; other model IDs ending in `:free` are passed through. If the provider specifically reports a shared-pool rate limit, it makes at most one further request through the free router; both requests count towards the local limit. It never falls back to a paid model. Free models have provider-imposed usage limits and availability varies. See [OpenRouter's free model guidance](https://openrouter.ai/collections/free-models). Store the key only in backend secrets, never in the frontend or Git. Only the listed `LLM_PROVIDER` and `LLM_MAX_REQUESTS_PER_HOUR` settings are currently implemented; other `LLM_*` settings in the table above are planned.
+For OpenRouter, set `LLM_PROVIDER=openrouter`, `OPENROUTER_MODEL=google/gemma-4-31b-it:free`, and the server-side `OPENROUTER_API_KEY`. The compiler and attacker request JSON. The adapter allows at most one free-router retry for provider shared-pool limits, empty responses or temporary outages; each attempt counts towards the local limit, and it never falls back to a paid model. The browser offers the structured challenger and random baseline if the cloud model is unavailable. Free availability varies. See [OpenRouter's free model guidance](https://openrouter.ai/collections/free-models). Store the key only in backend secrets, never in the frontend or Git. Only the listed `LLM_PROVIDER` and `LLM_MAX_REQUESTS_PER_HOUR` settings are currently implemented; other `LLM_*` settings in the table above are planned.
 
 Cloud requests are limited to one at a time and 10 per rolling hour per backend process by default. `LLM_MAX_REQUESTS_PER_HOUR` can set a limit from 1 to 60. This is an abuse deterrent, not a hard account spending limit: it resets on process restart and is not shared between instances. Set an account-level provider spending cap or use an account with no paid credits before exposing the service publicly. Public users share the limit.
 
@@ -533,7 +531,7 @@ CI: `cargo fmt`, `cargo clippy`, `cargo test`, plus frontend and backend lint an
 
 ## 21. Evaluation: do the AI agents help?
 
-We compare three attackers under identical budgets (calls to simulation and wall-clock time):
+The intended evaluation compares attackers under identical budgets. The current live harness is a small, unequal-budget smoke comparison: three seeded random searches, one structured search and one cloud proposal on a single live claim. It records failures rather than treating them as successes or breaches. It does not establish general attacker superiority.
 
 | Metric | Why |
 |---|---|
@@ -542,7 +540,7 @@ We compare three attackers under identical budgets (calls to simulation and wall
 | Simulation calls used | Efficiency |
 | Break quality: how far above the limit the drawdown goes | Strength of the attack |
 
-Results are saved in `eval/results/` with seeds and are reproducible. **If the LLM does not beat evolutionary search or random fuzzing, we publish that result.** The LLM's defensible contributions are the compiler (plain language to rules), strategy-aware hypotheses, and the narrator.
+Run `node eval/live-attackers.mjs <live-claim-id>` while the claim is unexpired. This performs read-only Testnet previews and overwrites `eval/results/live-latest.json`; it does not sign or submit transactions. Random searches have fixed seeds; cloud outputs and wall-clock measurements are not reproducible. `eval/draft-search.mjs` is a separate local-engine comparison. The current live harness records runs, calls, failed simulations, best drawdown, first-break call and timing, and success rates among completed runs. A multi-strategy, equal-budget evaluation and evolutionary attacker remain future work.
 
 ## 22. Three-minute demo script
 
