@@ -36,7 +36,8 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
   async function send(selected) {
     const release = acquire();
     try {
-    const response = await request('https://openrouter.ai/api/v1/chat/completions', {
+    let response;
+    try { response = await request('https://openrouter.ai/api/v1/chat/completions', {
       method:'POST',
       headers:{'Content-Type':'application/json', Authorization:`Bearer ${apiKey}`},
       // This free instruct model supports disabling optional reasoning and JSON
@@ -45,10 +46,20 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
         ...((selected === DEFAULT_FREE_MODEL || selected === 'openrouter/free') ? {reasoning:{enabled:false}} : {}),
         ...((selected === DEFAULT_FREE_MODEL || selected === 'openrouter/free') && format === 'json' ? {response_format:{type:'json_object'}} : {}),
       }),
-      signal:AbortSignal.timeout(120000),
-    });
+      signal:AbortSignal.timeout(30000),
+    }); } catch (cause) {
+      if (!['AbortError', 'TimeoutError', 'TypeError'].includes(cause?.name)) throw cause;
+      const error = new Error('OpenRouter temporarily unavailable; try again later');
+      error.code = 'OPENROUTER_UNAVAILABLE';
+      throw error;
+    }
     if (!response.ok) {
       if (response.status === 429) throw await openRouterRateLimit(response);
+      if ([500, 502, 503, 504].includes(response.status)) {
+        const error = new Error('OpenRouter temporarily unavailable; try again later');
+        error.code = 'OPENROUTER_UNAVAILABLE';
+        throw error;
+      }
       throw new Error(`OpenRouter request failed (${response.status})`);
     }
     const result = await response.json();
@@ -68,7 +79,7 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
   } catch (error) {
     // A single free-router retry can recover from a busy provider or empty
     // model output. Account limits and other errors do not consume a retry.
-    if (!['OPENROUTER_PROVIDER_LIMIT', 'OPENROUTER_EMPTY_CONTENT'].includes(error?.code)) throw error;
+    if (!['OPENROUTER_PROVIDER_LIMIT', 'OPENROUTER_EMPTY_CONTENT', 'OPENROUTER_UNAVAILABLE'].includes(error?.code)) throw error;
     return send('openrouter/free');
   }
 }

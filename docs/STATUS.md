@@ -1,5 +1,11 @@
 # Project status
 
+## Evaluation and outage handling update (December 27)
+
+The backend now records the first successful breach attempt and elapsed time for live random/structured searches, while keeping local draft replay deterministic. The new `eval/live-attackers.mjs` runs three seeded random searches, one structured search and one cloud proposal against an unexpired Testnet claim, recording errors and overwriting one bounded report. These unequal budgets and a single claim are a smoke comparison, not proof of general attacker superiority. Cloud requests now have a bounded timeout and one free-only retry for temporary outages; the UI names the structured and random options when cloud search fails. Provider availability and quotas remain outside the app's control.
+
+Local verification: 21 backend tests and Rust workspace tests passed (two Wasm-dependent tests were ignored by the default Rust suite); the frontend production build passed with its existing large-chunk warning. See [G4_CHECKLIST.md](G4_CHECKLIST.md) for the original gate wording and evidence. Claim 3 expires at 13:01:30 UTC and requires a separate wallet-approved settlement to return its stake.
+
 ## Live cloud-attacker browser retest (December 27)
 
 After two earlier empty-response failures, the OpenRouter integration was updated to request an object containing `path` and to retry an empty result once through the free router. On claim 3, the website cloud-attacker button completed one read-only proposal: 24 steps of +1 bps, 5 bps maximum drawdown against a 100 bps limit and no breach. An independent contract preview repeated the 5 bps result with 25 trace rows. The browser's random baseline achieved 53 bps on its best of five paths in this one comparison. No refutation was submitted. The original G4 browser criterion is met for the observed flow, including the previously verified separate-account payout; this does not establish future model availability or production readiness. Claim 3 expires at 13:01:30 UTC and needs a separate settlement transaction to return its Testnet stake.

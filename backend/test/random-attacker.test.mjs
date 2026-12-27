@@ -7,10 +7,15 @@ test('baseline is reproducible and only reports simulated outcomes', async () =>
   const simulate = async path => ({max_drawdown_bps: Math.abs(path[0])});
   const a = await randomSearch(claim, simulate, {seed:3, calls:5});
   const b = await randomSearch(claim, simulate, {seed:3, calls:5});
-  assert.deepEqual(a, b);
+  assert.deepEqual({...a, time_to_first_break_ms:null}, {...b, time_to_first_break_ms:null});
   assert.equal(a.calls, 5);
   assert.equal(a.failed_simulations, 0);
   assert.equal(a.refutation_found, a.best.drawdown_bps > 100);
+  assert.equal(a.first_break_call === null, !a.refutation_found);
+  assert.equal(a.time_to_first_break_ms, null);
+  const timed = await randomSearch(claim, async () => ({max_drawdown_bps:101}), {seed:3, calls:2, measureTiming:true});
+  assert.equal(timed.first_break_call, 1);
+  assert.ok(timed.time_to_first_break_ms >= 0);
   const failed = await randomSearch(claim, async () => { throw Error('rejected'); }, {calls:2});
   assert.equal(failed.best, null);
   assert.equal(failed.refutation_found, false);
