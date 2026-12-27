@@ -1,5 +1,9 @@
 # Project status
 
+## Live cloud-attacker browser retest (December 27)
+
+After two earlier empty-response failures, the OpenRouter integration was updated to request an object containing `path` and to retry an empty result once through the free router. On claim 3, the website cloud-attacker button completed one read-only proposal: 24 steps of +1 bps, 5 bps maximum drawdown against a 100 bps limit and no breach. An independent contract preview repeated the 5 bps result with 25 trace rows. The browser's random baseline achieved 53 bps on its best of five paths in this one comparison. No refutation was submitted. The original G4 browser criterion is met for the observed flow, including the previously verified separate-account payout; this does not establish future model availability or production readiness. Claim 3 expires at 13:01:30 UTC and needs a separate settlement transaction to return its Testnet stake.
+
 ## Alert delivery and reliability check (December 27)
 
 The configured recipient's inbox contained UptimeRobot `TEST: Monitor is DOWN` and `TEST: Monitor is UP` messages for the keeper watchdog, delivered December 26. This verifies delivery of test messages; it does not establish that a real scheduler outage was induced or that future alerts will always be delivered. On December 27 the UptimeRobot dashboard reported the watchdog Up for about 20 hours, checked every five minutes, with no incidents during its observed period. Its endpoint returned healthy and both snapshots available.
