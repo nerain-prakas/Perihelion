@@ -1,5 +1,9 @@
 # Project status
 
+## Live attacker comparison retest (December 27)
+
+After the earlier cloud preview error, the attacker was updated to check the final compounded-price drift against the claim envelope and ask the model for one correction if its first path is invalid. The exact cause of the earlier error was not established. On the deployed update, the live claim 4 comparison completed: random baseline seeds 42, 1729 and 65537 produced maximum drawdowns of 117, 119 and 120 bps across five previews each; structured search produced 114 bps across five previews; the cloud proposal produced 60 bps after two model attempts and one contract preview. The limit was 100 bps. The cloud result did not refute the claim and was weaker in this one unequal-budget sample. No transaction was submitted by the evaluation. The rolling [live report](../eval/results/live-latest.json) replaces the prior report. All 22 backend tests passed before deployment; free provider availability and output quality can vary.
+
 ## Live attacker comparison (December 27)
 
 On [claim 4](https://stellar.expert/explorer/testnet/tx/4d1424b821e09400d858a299e960e0c6b01532d67f6c884e5c5f0b7d2699ee44), the live evaluation ran three seeded random searches of five read-only previews each: seeds 42, 1729 and 65537 reached best drawdowns of 117, 119 and 120 bps, respectively. Each first crossed the claim's 100 bps limit on its first preview. The structured search tested five paths, reaching 114 bps and first crossing on its first preview. All 20 deterministic previews completed. These are simulations; no refutation or payout was submitted.
