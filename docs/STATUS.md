@@ -1,5 +1,9 @@
 # Project status
 
+## Claim 2 settlement (December 27)
+
+Claim 2 was settled through the website after expiry. [The settlement transaction](https://stellar.expert/explorer/testnet/tx/4c4ab2456e700eb15253c05e187cafb2ca505c29bf0f295fb5486827a699bdbb) succeeded at ledger 6469641 at 11:44:25 UTC; Horizon effects show 1.0000000 Testnet XLM credited to its author and a transaction fee of 9,268 stroops. The contract reports `Survived`. The watchdog reported healthy with two snapshots and all 100 most recent keeper runs had succeeded when checked. These results verify the settlement and sampled operation, not indefinite uptime or the complete G4 gate.
+
 ## Keeper reliability sample (December 27)
 
 At 09:53 UTC, claim 2 was still Live and its 1 XLM stake was locked until expiry at 10:44:40 UTC. A settlement requires a separate transaction and wallet approval. The latest 200 completed scheduled keeper runs, from December 26 17:17:43 through December 27 09:52:43 UTC, all succeeded; the longest interval between run starts was 302 seconds. The history monitor reported 1,777 retained ticks, 363 contiguous ticks since the latest of 22 historical gaps, a fresh latest tick and both snapshots. The independent watchdog returned healthy with both snapshots. Scheduler and watchdog unit tests passed. This sampled period is not a guarantee of uninterrupted future operation, and email delivery remains unconfirmed.
