@@ -39,8 +39,8 @@ export async function runEvaluation(claimId, {fetchImpl = fetch, now = () => Dat
     const successes = completed.filter(run => run.refutation_found).length;
     return [name, {attempted:matching.length, completed:completed.length, successful:successes,
       success_rate:completed.length ? successes / completed.length : null,
-      preview_calls:matching.reduce((sum, run) => sum + (run.calls ?? 0), 0),
-      failed_simulations:matching.reduce((sum, run) => sum + (run.failed_simulations ?? 0), 0)}];
+      preview_calls:matching.some(run => run.error) ? null : matching.reduce((sum, run) => sum + run.calls, 0),
+      failed_simulations:matching.some(run => run.error) ? null : matching.reduce((sum, run) => sum + run.failed_simulations, 0)}];
   }));
   return {started, claimId:String(claimId), network:'Testnet', mode:'read-only contract preview; no transactions submitted', claim:{step_cap:claim.step_cap, limit_bps:claim.params.limit_bps, path_len:claim.params.path_len}, runs, summary};
 }

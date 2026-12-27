@@ -1,5 +1,11 @@
 # Project status
 
+## Live attacker comparison (December 27)
+
+On [claim 4](https://stellar.expert/explorer/testnet/tx/4d1424b821e09400d858a299e960e0c6b01532d67f6c884e5c5f0b7d2699ee44), the live evaluation ran three seeded random searches of five read-only previews each: seeds 42, 1729 and 65537 reached best drawdowns of 117, 119 and 120 bps, respectively. Each first crossed the claim's 100 bps limit on its first preview. The structured search tested five paths, reaching 114 bps and first crossing on its first preview. All 20 deterministic previews completed. These are simulations; no refutation or payout was submitted.
+
+The single cloud request in that comparison returned HTTP 502, and a separate diagnostic retry also failed. Render logged an error from the contract-preview subprocess, but the exact cause is unconfirmed; the cloud result and preview-call count are unknown, not a zero-score attack. This unequal-budget, single-claim sample is not evidence of general attacker superiority. The rolling report is [eval/results/live-latest.json](../eval/results/live-latest.json).
+
 ## Claim 3 settlement and deployed evaluation update (December 27)
 
 [Claim 3 settlement](https://stellar.expert/explorer/testnet/tx/29761630b662479b528221cb86c7d3d329920123f3dc8f53a78dd62326772f91) succeeded at ledger 6471964 at 14:58:00 UTC. Horizon effects show 1.0000000 Testnet XLM credited to the author; the fee was 9,265 stroops, and the website reports `Survived`.
