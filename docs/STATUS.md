@@ -1,5 +1,9 @@
 # Project status
 
+## Keeper reliability sample (December 27)
+
+At 09:53 UTC, claim 2 was still Live and its 1 XLM stake was locked until expiry at 10:44:40 UTC. A settlement requires a separate transaction and wallet approval. The latest 200 completed scheduled keeper runs, from December 26 17:17:43 through December 27 09:52:43 UTC, all succeeded; the longest interval between run starts was 302 seconds. The history monitor reported 1,777 retained ticks, 363 contiguous ticks since the latest of 22 historical gaps, a fresh latest tick and both snapshots. The independent watchdog returned healthy with both snapshots. Scheduler and watchdog unit tests passed. This sampled period is not a guarantee of uninterrupted future operation, and email delivery remains unconfirmed.
+
 ## Live cloud-attacker verification (December 27)
 
 Claim 2 on the 144-tick Testnet core was committed by a Varial wallet with a 1 XLM stake, 100 bps loss limit and 90 bps step cap. [The claim transaction](https://stellar.expert/explorer/testnet/tx/0c318db0c3bb4ac6d98d4ec8a1a5eb69b0f5c4db49b94a0800ddc3cdac3f8f5e) succeeded at ledger 6468204; Horizon reported a fee of 249,136 stroops. The claim was Live when checked and expires at 10:44:40 UTC.
