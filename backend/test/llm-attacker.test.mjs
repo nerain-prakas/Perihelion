@@ -7,6 +7,11 @@ test('LLM paths are validated and outcomes come from preview', async () => {
   const result = await llmAttack(claim, async () => ({max_drawdown_bps:51}), {chat:async () => '[-50,50]'});
   assert.equal(result.refutation_found, true);
   assert.equal(result.submitted, false);
+  const objectResult = await llmAttack(claim, async path => ({max_drawdown_bps:path.length}), {chat:async (_messages, options) => {
+    assert.equal(options.format, 'json');
+    return '{"path":[-50,50]}';
+  }});
+  assert.deepEqual(objectResult.path, [-50,50]);
   await assert.rejects(() => llmAttack(claim, async () => ({}), {chat:async () => '[101]'}), /invalid path/);
   await assert.rejects(() => llmAttack(claim, async () => {throw Error('drift rejected');}, {chat:async () => '[-50,50]'}), /drift rejected/);
 });

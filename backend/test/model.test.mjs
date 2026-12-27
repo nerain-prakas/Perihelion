@@ -52,6 +52,7 @@ test('only provider shared-pool 429 retries once via free router', async () => {
   assert.equal(await openRouterChat(messages, {apiKey:'test-key', format:'json', request, acquire:() => { acquisitions++; return () => {}; }}), '{}');
   assert.deepEqual(sent.map(item => item.model), ['google/gemma-4-31b-it:free', 'openrouter/free']);
   assert.deepEqual(sent[1].response_format, {type:'json_object'});
+  assert.deepEqual(sent[1].reasoning, {enabled:false});
   assert.equal(acquisitions, 2);
   let attempts = 0;
   await assert.rejects(() => openRouterChat(messages, {apiKey:'test-key', acquire:() => () => {}, request:async () => {
@@ -59,6 +60,24 @@ test('only provider shared-pool 429 retries once via free router', async () => {
     return {ok:false, status:429, json:async () => ({error:{metadata:{limit_source:'openrouter_free_tier_per_minute'}}})};
   }}), /account rate limit/);
   assert.equal(attempts, 1);
+});
+
+test('empty model output triggers only one free-router retry', async () => {
+  const sent = [];
+  const request = async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return {ok:true, json:async () => ({choices:[{message:{content:sent.length === 1 ? '' : '{"path":[-1,1]}'}}]})};
+  };
+  const result = await openRouterChat([{role:'user',content:'test'}], {apiKey:'test-key', format:'json', request, acquire:() => () => {}});
+  assert.equal(result, '{"path":[-1,1]}');
+  assert.deepEqual(sent.map(item => item.model), ['google/gemma-4-31b-it:free','openrouter/free']);
+  assert.deepEqual(sent[1].response_format, {type:'json_object'});
+  let attempts = 0;
+  await assert.rejects(() => openRouterChat([{role:'user',content:'test'}], {apiKey:'test-key', acquire:() => () => {}, request:async () => {
+    attempts++;
+    return {ok:true, json:async () => ({choices:[{message:{content:''}}]})};
+  }}), /returned no content/);
+  assert.equal(attempts, 2);
 });
 
 test('provider selection routes compiler and attacker chat to OpenRouter configuration', async () => {
