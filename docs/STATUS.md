@@ -1,5 +1,11 @@
 # Project status
 
+## Claim 3 settlement and deployed evaluation update (December 27)
+
+[Claim 3 settlement](https://stellar.expert/explorer/testnet/tx/29761630b662479b528221cb86c7d3d329920123f3dc8f53a78dd62326772f91) succeeded at ledger 6471964 at 14:58:00 UTC. Horizon effects show 1.0000000 Testnet XLM credited to the author; the fee was 9,265 stroops, and the website reports `Survived`.
+
+The outage-handling and evaluation backend update is live on Render (deployment `dep-dcoig26c6qcc738alo3g`); the production Vercel deployment is Ready. Four read-only previews of the settled claim, each repeated once, returned identical traces and drawdowns of 5, 50, 45 and 50 bps. An over-cap 91 bps path returned HTTP 502; the API's generic error alone does not identify the underlying cause. The live evaluation correctly refused to run on this closed claim, so no new multi-seed cloud comparison is claimed. Running it requires a fresh unexpired claim and a wallet-approved Testnet stake.
+
 ## Evaluation and outage handling update (December 27)
 
 The backend now records the first successful breach attempt and elapsed time for live random/structured searches, while keeping local draft replay deterministic. The new `eval/live-attackers.mjs` runs three seeded random searches, one structured search and one cloud proposal against an unexpired Testnet claim, recording errors and overwriting one bounded report. These unequal budgets and a single claim are a smoke comparison, not proof of general attacker superiority. Cloud requests now have a bounded timeout and one free-only retry for temporary outages; the UI names the structured and random options when cloud search fails. Provider availability and quotas remain outside the app's control.
