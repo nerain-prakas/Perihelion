@@ -1,5 +1,11 @@
 # Project status
 
+## Live cloud-attacker verification (December 27)
+
+Claim 2 on the 144-tick Testnet core was committed by a Varial wallet with a 1 XLM stake, 100 bps loss limit and 90 bps step cap. [The claim transaction](https://stellar.expert/explorer/testnet/tx/0c318db0c3bb4ac6d98d4ec8a1a5eb69b0f5c4db49b94a0800ddc3cdac3f8f5e) succeeded at ledger 6468204; Horizon reported a fee of 249,136 stroops. The claim was Live when checked and expires at 10:44:40 UTC.
+
+The configured OpenRouter cloud attacker produced the 24-step path `[90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90]`; the live contract preview reported 55 bps maximum drawdown, below the 100 bps limit. A separate repeat of the preview returned the same result and 25 trace rows. A five-path structured baseline produced a best result of 50 bps with zero failed simulations. Neither search refuted the claim, and no attack transaction was submitted. This is one live comparison, not a claim of broad attacker superiority or complete G4 verification. The cloud request initially failed twice with a generic error; after deploying safer error reporting, a subsequent request succeeded, so the earlier cause is not established.
+
 ## Live cloud compiler and keeper verification (December 26)
 
 The deployed website's compiler successfully generated an engine-validated 5/10 SMA strategy through the configured OpenRouter free-model connection. The API returned HTTP 200 with `requires_confirmation: true`; this confirms the compiler request through the website API, not the complete cloud-attacker flow. The initially selected model provider reported a shared-pool rate limit; the deployed adapter can make one bounded fallback request to the free router. Free model availability and quotas can change. The backend suite passed 17 tests after this change.
