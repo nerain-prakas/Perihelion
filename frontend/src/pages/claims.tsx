@@ -22,7 +22,7 @@ type CommitQuote = {
   transaction?:CommitTransaction; fee?:bigint; resource?:bigint;
   instructions?:number; readBytes?:number; writeBytes?:number;
 };
-type Search = {calls:number; failed_simulations:number; best:null | {path:number[]; drawdown_bps:number}; refutation_found:boolean};
+type Search = {source:string; calls:number; failed_simulations:number; best:null | {path:number[]; drawdown_bps:number}; refutation_found:boolean};
 async function json<T>(url:string):Promise<T> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
@@ -158,13 +158,23 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
     catch { setError('Claim could not be loaded. Check the ID and API connection.'); }
     finally { setReadingClaim(false); }
   }
-  async function searchClaim(mode:'structured'|'baseline') {
+  async function searchClaim(mode:'structured'|'baseline'|'cloud') {
     setError(''); setSearch(null);
     try {
-      const response = await fetch(`/api/claims/${encodeURIComponent(claimId)}/search`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({seed:42,calls:5,mode})});
-      if (!response.ok) throw new Error('Search failed');
-      setSearch(await response.json() as Search);
-    } catch { setError('Search could not run. The claim may have expired or Testnet may be unavailable.'); }
+      const endpoint = mode === 'cloud' ? 'llm-search' : 'search';
+      const response = await fetch(`/api/claims/${encodeURIComponent(claimId)}/${endpoint}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(mode === 'cloud' ? {} : {seed:42,calls:5,mode})});
+      if (!response.ok) {
+        const failure = await response.json().catch(() => ({})) as {error?:string};
+        throw new Error(failure.error || 'Search could not run. The claim may have expired or Testnet may be unavailable.');
+      }
+      if (mode === 'cloud') {
+        const result = await response.json() as {path:number[]; drawdown_bps:number; refutation_found:boolean};
+        setSearch({source:'Cloud attacker', calls:1, failed_simulations:0, best:{path:result.path, drawdown_bps:result.drawdown_bps}, refutation_found:result.refutation_found});
+      } else {
+        const result = await response.json() as Omit<Search, 'source'>;
+        setSearch({...result, source:mode === 'baseline' ? 'Random baseline' : 'Structured challenger'});
+      }
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Search could not run.'); }
   }
   async function compile() {
     setCompiling(true);
@@ -277,6 +287,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       {claim.status === 'Live' && !expired && <>
         <Button label="Run structured challenger" clickAction={() => act(() => searchClaim('structured'))} isDisabled={busy}/>
         <Button label="Run random baseline" clickAction={() => act(() => searchClaim('baseline'))} isDisabled={busy}/>
+        <Button label="Run cloud attacker" clickAction={() => act(() => searchClaim('cloud'))} isDisabled={busy}/>
       </>}
       {expired && <Button label="Settle expired claim" clickAction={() => act(() => transact('settle'))} isDisabled={!wallet || busy}/>}
       </HStack>
@@ -288,7 +299,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       </aside>}
       {claim.status !== 'Live' && claim.status !== 'SelfRefuted' && claim.status !== 'Refuted' && <Text>This claim is closed.</Text>}
       {claim.status !== 'Live' && <a className="arena-link" href="/arena">Draft a new claim →</a>}
-      {claim.status === 'Live' && !expired && <Text type="supporting">Read-only Testnet simulation · five paths per search</Text>}
+      {claim.status === 'Live' && !expired && <Text type="supporting">Read-only Testnet simulation · five paths per baseline or structured search · one cloud proposal</Text>}
       <Button label="Simulate an out-of-envelope step" isDisabled={!wallet || busy} clickAction={() => act(async () => {
         setAdversarial('');
         const client = await claimClient(wallet);
@@ -303,7 +314,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       {adversarial && <Text>{adversarial}</Text>}
       </VStack>}{search && claim && <section className="claim-verdict" data-outcome={search.best ? (search.refutation_found ? 'breach' : 'within') : 'unavailable'}>
       <div role="status">
-        <p className="verdict-source">Read-only Testnet simulation</p>
+        <p className="verdict-source">{search.source} · Read-only Testnet simulation</p>
         <h2>{search.best ? (search.refutation_found ? 'Breach found' : 'No breach in tested paths') : 'No paths completed'}</h2>
         {search.best && <dl className="verdict-metrics">
           <div><dt>Peak drawdown</dt><dd>{(search.best.drawdown_bps / 100).toFixed(2)}%</dd></div>
