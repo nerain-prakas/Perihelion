@@ -320,6 +320,16 @@ mod tests {
     }
 
     #[test]
+    fn contribution_requires_contributor_authorization() {
+        let (env, _, pool, token, contributor, _) = fixture();
+        env.set_auths(&[]);
+        let client = BountyPoolClient::new(&env, &pool);
+        assert!(client.try_contribute(&0, &contributor, &10).is_err());
+        assert_eq!(token::Client::new(&env, &token).balance(&contributor), 100);
+        assert_eq!(client.pool_status(&0).outstanding, 0);
+    }
+
+    #[test]
     fn self_refutation_returns_contribution() {
         let (env, core, pool, token, a, _) = fixture();
         let client = BountyPoolClient::new(&env, &pool);
