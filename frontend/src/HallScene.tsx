@@ -400,6 +400,16 @@ export default function HallScene({decorative = false}:{decorative?:boolean}) {
     resize();
 
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let threat = 0;
+    const onThreat = (event: Event) => {
+      const value = (event as CustomEvent<{threat: number}>).detail?.threat;
+      threat = typeof value === 'number' && Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : 0;
+    };
+    const onRefute = () => {
+      if (!reduced.matches) blackHole.flash();
+    };
+    window.addEventListener('perihelion:threat', onThreat);
+    window.addEventListener('perihelion:refute', onRefute);
     let frame = 0;
     const timer = new THREE.Timer();
     timer.connect(document);
@@ -427,6 +437,7 @@ export default function HallScene({decorative = false}:{decorative?:boolean}) {
           d.mesh.rotation.y += delta * 0.2;
         });
         blackHole.update(elapsed);
+        blackHole.setThreat(threat, delta);
       }
 
       if (runway) {
@@ -463,6 +474,8 @@ export default function HallScene({decorative = false}:{decorative?:boolean}) {
       observer.disconnect();
       visibility.disconnect();
       reduced.removeEventListener('change', change);
+      window.removeEventListener('perihelion:threat', onThreat);
+      window.removeEventListener('perihelion:refute', onRefute);
       timer.dispose();
       controls.dispose();
       bloom.dispose();

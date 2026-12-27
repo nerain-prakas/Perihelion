@@ -1,5 +1,5 @@
 {
-  "started": "2026-12-27T15:04:40.374Z",
+  "started": "2026-12-27T15:11:19.066Z",
   "claimId": "4",
   "network": "Testnet",
   "mode": "read-only contract preview; no transactions submitted",
@@ -12,51 +12,57 @@
     {
       "name": "baseline",
       "seed": 42,
-      "duration_ms": 4059,
+      "duration_ms": 4098,
       "calls": 5,
       "failed_simulations": 0,
       "refutation_found": true,
       "best_drawdown_bps": 117,
       "first_break_call": 1,
-      "time_to_first_break_ms": 580
+      "time_to_first_break_ms": 583
     },
     {
       "name": "baseline",
       "seed": 1729,
-      "duration_ms": 3975,
+      "duration_ms": 4016,
       "calls": 5,
       "failed_simulations": 0,
       "refutation_found": true,
       "best_drawdown_bps": 119,
       "first_break_call": 1,
-      "time_to_first_break_ms": 596
+      "time_to_first_break_ms": 581
     },
     {
       "name": "baseline",
       "seed": 65537,
-      "duration_ms": 4046,
+      "duration_ms": 4478,
       "calls": 5,
       "failed_simulations": 0,
       "refutation_found": true,
       "best_drawdown_bps": 120,
       "first_break_call": 1,
-      "time_to_first_break_ms": 578
+      "time_to_first_break_ms": 575
     },
     {
       "name": "structured",
       "seed": 42,
-      "duration_ms": 3749,
+      "duration_ms": 4037,
       "calls": 5,
       "failed_simulations": 0,
       "refutation_found": true,
       "best_drawdown_bps": 114,
       "first_break_call": 1,
-      "time_to_first_break_ms": 600
+      "time_to_first_break_ms": 598
     },
     {
       "name": "cloud",
-      "duration_ms": 3028,
-      "error": "HTTP 502"
+      "duration_ms": 7179,
+      "model_attempts": 2,
+      "calls": 1,
+      "failed_simulations": 0,
+      "refutation_found": false,
+      "best_drawdown_bps": 60,
+      "first_break_call": null,
+      "time_to_first_break_ms": null
     }
   ],
   "summary": {
@@ -78,11 +84,11 @@
     },
     "cloud": {
       "attempted": 1,
-      "completed": 0,
+      "completed": 1,
       "successful": 0,
-      "success_rate": null,
-      "preview_calls": null,
-      "failed_simulations": null
+      "success_rate": 0,
+      "preview_calls": 1,
+      "failed_simulations": 0
     }
   }
 }
