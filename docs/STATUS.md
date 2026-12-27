@@ -1,5 +1,17 @@
 # Project status
 
+## Live attacker comparison (December 27)
+
+On [claim 4](https://stellar.expert/explorer/testnet/tx/4d1424b821e09400d858a299e960e0c6b01532d67f6c884e5c5f0b7d2699ee44), the live evaluation ran three seeded random searches of five read-only previews each: seeds 42, 1729 and 65537 reached best drawdowns of 117, 119 and 120 bps, respectively. Each first crossed the claim's 100 bps limit on its first preview. The structured search tested five paths, reaching 114 bps and first crossing on its first preview. All 20 deterministic previews completed. These are simulations; no refutation or payout was submitted.
+
+The single cloud request in that comparison returned HTTP 502, and a separate diagnostic retry also failed. Render logged an error from the contract-preview subprocess, but the exact cause is unconfirmed; the cloud result and preview-call count are unknown, not a zero-score attack. This unequal-budget, single-claim sample is not evidence of general attacker superiority. The rolling report is [eval/results/live-latest.json](../eval/results/live-latest.json).
+
+## Claim 3 settlement and deployed evaluation update (December 27)
+
+[Claim 3 settlement](https://stellar.expert/explorer/testnet/tx/29761630b662479b528221cb86c7d3d329920123f3dc8f53a78dd62326772f91) succeeded at ledger 6471964 at 14:58:00 UTC. Horizon effects show 1.0000000 Testnet XLM credited to the author; the fee was 9,265 stroops, and the website reports `Survived`.
+
+The outage-handling and evaluation backend update is live on Render (deployment `dep-dcoig26c6qcc738alo3g`); the production Vercel deployment is Ready. Four read-only previews of the settled claim, each repeated once, returned identical traces and drawdowns of 5, 50, 45 and 50 bps. An over-cap 91 bps path returned HTTP 502; the API's generic error alone does not identify the underlying cause. The live evaluation correctly refused to run on this closed claim, so no new multi-seed cloud comparison is claimed. Running it requires a fresh unexpired claim and a wallet-approved Testnet stake.
+
 ## Evaluation and outage handling update (December 27)
 
 The backend now records the first successful breach attempt and elapsed time for live random/structured searches, while keeping local draft replay deterministic. The new `eval/live-attackers.mjs` runs three seeded random searches, one structured search and one cloud proposal against an unexpired Testnet claim, recording errors and overwriting one bounded report. These unequal budgets and a single claim are a smoke comparison, not proof of general attacker superiority. Cloud requests now have a bounded timeout and one free-only retry for temporary outages; the UI names the structured and random options when cloud search fails. Provider availability and quotas remain outside the app's control.

@@ -16,6 +16,8 @@ test('live evaluation records seeded runs and failures without submitting transa
   assert.equal(report.runs[4].error, 'HTTP 503');
   assert.deepEqual(report.summary.baseline, {attempted:3, completed:3, successful:0, success_rate:0, preview_calls:15, failed_simulations:0});
   assert.equal(report.summary.cloud.success_rate, null);
+  assert.equal(report.summary.cloud.preview_calls, null);
+  assert.equal(report.summary.cloud.failed_simulations, null);
   assert.ok(calls.slice(1).every(call => call.options.method === 'POST' && /\/(search|llm-search)$/.test(call.url)));
   await assert.rejects(() => runEvaluation('3', {now:() => 1700000000000, fetchImpl:async () => ({ok:true, json:async () => ({status:'Survived'})})}), /live, unexpired/);
 });

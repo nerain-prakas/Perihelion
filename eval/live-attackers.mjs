@@ -24,7 +24,7 @@ export async function runEvaluation(claimId, {fetchImpl = fetch, now = () => Dat
       const result = await response.json();
       const duration_ms = now() - start;
       return cloud
-        ? {name, duration_ms, calls:1, failed_simulations:0, refutation_found:result.refutation_found, best_drawdown_bps:result.drawdown_bps, first_break_call:result.refutation_found ? 1 : null, time_to_first_break_ms:result.refutation_found ? duration_ms : null}
+        ? {name, duration_ms, model_attempts:result.model_attempts ?? null, calls:1, failed_simulations:0, refutation_found:result.refutation_found, best_drawdown_bps:result.drawdown_bps, first_break_call:result.refutation_found ? 1 : null, time_to_first_break_ms:result.refutation_found ? duration_ms : null}
         : {name, seed, duration_ms, calls:result.calls, failed_simulations:result.failed_simulations, refutation_found:result.refutation_found, best_drawdown_bps:result.best?.drawdown_bps ?? null, first_break_call:result.first_break_call ?? null, time_to_first_break_ms:result.time_to_first_break_ms ?? null};
     } catch (error) {
       return {name, ...(seed === undefined ? {} : {seed}), duration_ms:now() - start, error:error instanceof Error && /^HTTP \d{3}$/.test(error.message) ? error.message : 'request failed'};
@@ -39,8 +39,8 @@ export async function runEvaluation(claimId, {fetchImpl = fetch, now = () => Dat
     const successes = completed.filter(run => run.refutation_found).length;
     return [name, {attempted:matching.length, completed:completed.length, successful:successes,
       success_rate:completed.length ? successes / completed.length : null,
-      preview_calls:matching.reduce((sum, run) => sum + (run.calls ?? 0), 0),
-      failed_simulations:matching.reduce((sum, run) => sum + (run.failed_simulations ?? 0), 0)}];
+      preview_calls:matching.some(run => run.error) ? null : matching.reduce((sum, run) => sum + run.calls, 0),
+      failed_simulations:matching.some(run => run.error) ? null : matching.reduce((sum, run) => sum + run.failed_simulations, 0)}];
   }));
   return {started, claimId:String(claimId), network:'Testnet', mode:'read-only contract preview; no transactions submitted', claim:{step_cap:claim.step_cap, limit_bps:claim.params.limit_bps, path_len:claim.params.path_len}, runs, summary};
 }
