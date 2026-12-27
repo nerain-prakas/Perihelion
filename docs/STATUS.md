@@ -1,5 +1,11 @@
 # Project status
 
+## Live cloud compiler and keeper verification (December 26)
+
+The deployed website's compiler successfully generated an engine-validated 5/10 SMA strategy through the configured OpenRouter free-model connection. The API returned HTTP 200 with `requires_confirmation: true`; this confirms the compiler request through the website API, not the complete cloud-attacker flow. The initially selected model provider reported a shared-pool rate limit; the deployed adapter can make one bounded fallback request to the free router. Free model availability and quotas can change. The backend suite passed 17 tests after this change.
+
+At 18:33 UTC, the live monitor reported fresh data, 1,593 retained observations, 179 consecutive observations since the latest of 22 historical gaps, and both snapshots available. Recent scheduled keeper runs succeeded. Claims 0 and 1 were already refuted and claim IDs 2–5 were absent when checked; a live cloud-attacker test against a live claim was therefore not completed. The previously verified 144-tick payout still stands. Continuous reliability, independent alert-email delivery, broader live semantic coverage and the full G4 gate remain unconfirmed; the earlier Render 502 cause remains unknown.
+
 ## G4 operational and test update (December 26)
 
 The hosted website's monitor returned 1,581 saved observations, 167 consecutive observations after the latest historical gap, two available snapshots and a fresh latest tick at 17:35 UTC. Twelve consecutive Cloudflare-dispatched keeper runs succeeded at five-minute intervals through 17:32 UTC. These observations confirm operation over the sampled period, not uninterrupted future availability. The keeper now adds a compact history and gap report to each GitHub Actions run summary, without retaining another growing history.
