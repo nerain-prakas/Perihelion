@@ -1,5 +1,11 @@
 # Project status
 
+## Alert delivery and reliability check (December 27)
+
+The configured recipient's inbox contained UptimeRobot `TEST: Monitor is DOWN` and `TEST: Monitor is UP` messages for the keeper watchdog, delivered December 26. This verifies delivery of test messages; it does not establish that a real scheduler outage was induced or that future alerts will always be delivered. On December 27 the UptimeRobot dashboard reported the watchdog Up for about 20 hours, checked every five minutes, with no incidents during its observed period. Its endpoint returned healthy and both snapshots available.
+
+At 11:47 UTC, the latest 200 completed keeper runs all succeeded; their starts spanned December 26 19:07:45 to December 27 11:42:43 UTC with a maximum interval of 301 seconds. The history API reported a fresh tick, 1,799 retained observations, 385 consecutive observations since the latest of 22 historical gaps, and both snapshots available. Scheduler and watchdog unit tests passed. These observations support the G4 operational evidence for the measured period, not an unconditional guarantee of future uptime or confirmation of a separately specified complete gate.
+
 ## Claim 2 settlement (December 27)
 
 Claim 2 was settled through the website after expiry. [The settlement transaction](https://stellar.expert/explorer/testnet/tx/4c4ab2456e700eb15253c05e187cafb2ca505c29bf0f295fb5486827a699bdbb) succeeded at ledger 6469641 at 11:44:25 UTC; Horizon effects show 1.0000000 Testnet XLM credited to its author and a transaction fee of 9,268 stroops. The contract reports `Survived`. The watchdog reported healthy with two snapshots and all 100 most recent keeper runs had succeeded when checked. These results verify the settlement and sampled operation, not indefinite uptime or the complete G4 gate.
