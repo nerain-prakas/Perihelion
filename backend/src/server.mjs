@@ -33,7 +33,7 @@ function labelCalibration(id, claim) {
     : claim;
 }
 
-export function createServer(read = readContract, history = loadHistory) {
+export function createServer(read = readContract, history = loadHistory, attack = llmAttack) {
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     const url = new URL(req.url, 'http://localhost');
@@ -112,7 +112,15 @@ export function createServer(read = readContract, history = loadHistory) {
         const claim = await read(config.core, 'claim_status', ['--id', llmSearch[1]]);
         if (!claim) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
         if (claim.status !== 'Live' || !/^\d+$/.test(String(claim.expires)) || BigInt(claim.expires) <= BigInt(Math.floor(Date.now() / 1000))) { res.writeHead(409).end(JSON.stringify({error:'claim is not live'})); return; }
-        result = await llmAttack(claim, path => read(config.core, 'preview', ['--id', llmSearch[1], '--path', JSON.stringify(path)]));
+        try { result = await attack(claim, path => read(config.core, 'preview', ['--id', llmSearch[1], '--path', JSON.stringify(path)])); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          const allowed = new Set(['Model did not return a JSON path', 'Model proposed an invalid path', 'Proposed path too large', 'Invalid preview response', 'OpenRouter returned no content', 'OpenRouter API key is required', 'Cloud model is busy; please try again shortly', 'Cloud model hourly request limit reached; please try again later']);
+          const safe = allowed.has(message) || isSafeOpenRouterRateLimit(message) || /^OpenRouter request failed \([1-5]\d\d\)$/.test(message);
+          if (!safe) logUpstreamFailure('claim_llm_search', error);
+          res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Cloud attacker or Testnet preview failed'}));
+          return;
+        }
       } else if (req.method === 'POST' && search) {
         if (BigInt(search[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
         let body = '';

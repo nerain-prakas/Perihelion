@@ -34,3 +34,15 @@ test('read-only API serves recorder data and handles upstream failures', async (
   assert.match(new TextDecoder().decode(chunk.value), /event: ticks/);
   await reader.cancel();
 });
+
+test('cloud attacker reports safe model errors without exposing unexpected error text', async (t) => {
+  let message = 'Model did not return a JSON path';
+  const server = createServer(async () => ({status:'Live', expires:'4102444800'}), undefined, async () => { throw new Error(message); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/api/claims/2/llm-search`;
+  const request = () => fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+  assert.deepEqual(await (await request()).json(), {error:message});
+  message = 'private upstream data';
+  assert.deepEqual(await (await request()).json(), {error:'Cloud attacker or Testnet preview failed'});
+});
