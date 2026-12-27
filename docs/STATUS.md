@@ -1,5 +1,25 @@
 # Project status
 
+## Alert delivery and reliability check (December 27)
+
+The configured recipient's inbox contained UptimeRobot `TEST: Monitor is DOWN` and `TEST: Monitor is UP` messages for the keeper watchdog, delivered December 26. This verifies delivery of test messages; it does not establish that a real scheduler outage was induced or that future alerts will always be delivered. On December 27 the UptimeRobot dashboard reported the watchdog Up for about 20 hours, checked every five minutes, with no incidents during its observed period. Its endpoint returned healthy and both snapshots available.
+
+At 11:47 UTC, the latest 200 completed keeper runs all succeeded; their starts spanned December 26 19:07:45 to December 27 11:42:43 UTC with a maximum interval of 301 seconds. The history API reported a fresh tick, 1,799 retained observations, 385 consecutive observations since the latest of 22 historical gaps, and both snapshots available. Scheduler and watchdog unit tests passed. These observations support the G4 operational evidence for the measured period, not an unconditional guarantee of future uptime or confirmation of a separately specified complete gate.
+
+## Claim 2 settlement (December 27)
+
+Claim 2 was settled through the website after expiry. [The settlement transaction](https://stellar.expert/explorer/testnet/tx/4c4ab2456e700eb15253c05e187cafb2ca505c29bf0f295fb5486827a699bdbb) succeeded at ledger 6469641 at 11:44:25 UTC; Horizon effects show 1.0000000 Testnet XLM credited to its author and a transaction fee of 9,268 stroops. The contract reports `Survived`. The watchdog reported healthy with two snapshots and all 100 most recent keeper runs had succeeded when checked. These results verify the settlement and sampled operation, not indefinite uptime or the complete G4 gate.
+
+## Keeper reliability sample (December 27)
+
+At 09:53 UTC, claim 2 was still Live and its 1 XLM stake was locked until expiry at 10:44:40 UTC. A settlement requires a separate transaction and wallet approval. The latest 200 completed scheduled keeper runs, from December 26 17:17:43 through December 27 09:52:43 UTC, all succeeded; the longest interval between run starts was 302 seconds. The history monitor reported 1,777 retained ticks, 363 contiguous ticks since the latest of 22 historical gaps, a fresh latest tick and both snapshots. The independent watchdog returned healthy with both snapshots. Scheduler and watchdog unit tests passed. This sampled period is not a guarantee of uninterrupted future operation, and email delivery remains unconfirmed.
+
+## Live cloud-attacker verification (December 27)
+
+Claim 2 on the 144-tick Testnet core was committed by a Varial wallet with a 1 XLM stake, 100 bps loss limit and 90 bps step cap. [The claim transaction](https://stellar.expert/explorer/testnet/tx/0c318db0c3bb4ac6d98d4ec8a1a5eb69b0f5c4db49b94a0800ddc3cdac3f8f5e) succeeded at ledger 6468204; Horizon reported a fee of 249,136 stroops. The claim was Live when checked and expires at 10:44:40 UTC.
+
+The configured OpenRouter cloud attacker produced the 24-step path `[90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90,90,-90]`; the live contract preview reported 55 bps maximum drawdown, below the 100 bps limit. A separate repeat of the preview returned the same result and 25 trace rows. A five-path structured baseline produced a best result of 50 bps with zero failed simulations. Neither search refuted the claim, and no attack transaction was submitted. This is one live comparison, not a claim of broad attacker superiority or complete G4 verification. The cloud request initially failed twice with a generic error; after deploying safer error reporting, a subsequent request succeeded, so the earlier cause is not established.
+
 ## Live cloud compiler and keeper verification (December 26)
 
 The deployed website's compiler successfully generated an engine-validated 5/10 SMA strategy through the configured OpenRouter free-model connection. The API returned HTTP 200 with `requires_confirmation: true`; this confirms the compiler request through the website API, not the complete cloud-attacker flow. The initially selected model provider reported a shared-pool rate limit; the deployed adapter can make one bounded fallback request to the free router. Free model availability and quotas can change. The backend suite passed 17 tests after this change.

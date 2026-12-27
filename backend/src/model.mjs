@@ -42,7 +42,7 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
       // This free instruct model supports disabling optional reasoning and JSON
       // object output. Do not assume other free models support these options.
       body:JSON.stringify({model:selected, messages, max_tokens:2048, stream:false,
-        ...(selected === DEFAULT_FREE_MODEL ? {reasoning:{enabled:false}} : {}),
+        ...((selected === DEFAULT_FREE_MODEL || selected === 'openrouter/free') ? {reasoning:{enabled:false}} : {}),
         ...((selected === DEFAULT_FREE_MODEL || selected === 'openrouter/free') && format === 'json' ? {response_format:{type:'json_object'}} : {}),
       }),
       signal:AbortSignal.timeout(120000),
@@ -53,7 +53,11 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
     }
     const result = await response.json();
     const content = result?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) throw new Error('OpenRouter returned no content');
+    if (typeof content !== 'string' || !content.trim()) {
+      const error = new Error('OpenRouter returned no content');
+      error.code = 'OPENROUTER_EMPTY_CONTENT';
+      throw error;
+    }
     return content;
     } finally {
       release();
@@ -62,9 +66,9 @@ export async function openRouterChat(messages, {apiKey, model = DEFAULT_FREE_MOD
   try {
     return await send(selectedModel);
   } catch (error) {
-    // Retry once, and only for a provider-specific shared-pool limit. Account
-    // limits, malformed responses, and other errors must not burn free quota.
-    if (error?.code !== 'OPENROUTER_PROVIDER_LIMIT') throw error;
+    // A single free-router retry can recover from a busy provider or empty
+    // model output. Account limits and other errors do not consume a retry.
+    if (!['OPENROUTER_PROVIDER_LIMIT', 'OPENROUTER_EMPTY_CONTENT'].includes(error?.code)) throw error;
     return send('openrouter/free');
   }
 }

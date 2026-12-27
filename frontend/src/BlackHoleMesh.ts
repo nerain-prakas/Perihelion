@@ -213,7 +213,9 @@ export function createBlackHole(options?: {
         }
 
         if (captured) {
-          gl_FragColor = vec4(accumCol, 1.0);
+          // The event-horizon shadow must stay opaque black even if the ray
+          // crossed luminous disk material before it was captured.
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
         } else {
           if (accumAlpha < 0.01) discard;
           gl_FragColor = vec4(accumCol, clamp(accumAlpha, 0.0, 1.0));
