@@ -1,5 +1,11 @@
 # Project status
 
+## Live showdown and local V2 tests (December 27)
+
+Testnet [claim 5](https://stellar.expert/explorer/testnet/tx/e06b447d4add27d02640c38de09e4246ece1183304191b506ed3c981b87542ae) was committed successfully with 1 XLM stake and a 100 bps loss limit. A read-only call to the deployed showdown endpoint completed all five lanes: structured reached 114 bps (first breach at 1,208 ms); random seeds 42, 1729, and 65537 reached 116, 119, and 119 bps (first breaches at 1,215, 1,248, and 1,346 ms); the cloud lane reached 124 bps (first breach at 5,403 ms). Every first breach was on preview 1. Structured was first in this run. The random and structured lanes each used five previews; cloud used one preview and one model attempt. These are simulations, not on-chain refutations; unequal budgets and a single claim do not establish general attacker superiority. This was an API test, not a browser visual test.
+
+Separate local V2 core and bounty pool crates exist for review; the frozen deployed core is unchanged. Rust workspace tests passed 23 tests with three Wasm-dependent tests ignored; the bounty pool passed five tests. One native cross-contract test uses the actual V2 core and pool, with a mock recorder and token, to verify that a direct refutation pays the recorded winner and preserves the 95/5 base split. Other pool tests use a mock core. Cross-contract Wasm integration, authorization and token failure cases, storage restoration, resource limits, independent review, and live Testnet bounty behavior remain unverified. No V2 contract has been deployed.
+
 ## Local showdown and bounty design update (December 27)
 
 The local claims interface now includes a read-only attacker showdown and a visual threat response driven by observed preview drawdown relative to the claim limit. Tests exercise lane progress, cloud failure handling and threat calculation. The showdown scene has not been tested in a live browser. No new live Testnet showdown or transaction was performed for this update.

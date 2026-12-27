@@ -289,7 +289,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       <a className="arena-link" href="/arena">Try a strategy</a>
     </section>}
     {(page === '/arena' || page === '/claims') && <section className="workspace-wallet">
-      {wallet ? <Text>Connected to Testnet · {wallet}</Text> :
+      {wallet ? <Text>Connected to Testnet · {wallet.slice(0, 3)}…{wallet.slice(-3)}</Text> :
         <Button label="Connect Stellar wallet" isDisabled={busy} clickAction={() => act(async () => setWallet(await connectWallet()))}/>}
       {signing && <p className="wallet-signing-status" role="status">Approve in your wallet and wait for Testnet confirmation.</p>}
     </section>}
