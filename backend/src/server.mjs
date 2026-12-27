@@ -34,6 +34,7 @@ function labelCalibration(id, claim) {
 }
 
 export function createServer(read = readContract, history = loadHistory, attack = llmAttack) {
+  let showdownActive = false;
   return http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     const url = new URL(req.url, 'http://localhost');
@@ -48,6 +49,7 @@ export function createServer(read = readContract, history = loadHistory, attack 
       let result;
       const preview = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/preview$/);
       const search = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/search$/);
+      const showdown = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/showdown$/);
       const llmSearch = pathname.match(/^\/api\/claims\/(0|[1-9]\d{0,19})\/llm-search$/);
       if (req.method === 'GET' && pathname === '/api/events') {
         res.writeHead(200, {'Content-Type':'text/event-stream', 'Cache-Control':'no-cache', 'Connection':'keep-alive'});
@@ -107,6 +109,54 @@ export function createServer(read = readContract, history = loadHistory, attack 
           res.writeHead(502).end(JSON.stringify({error:safe ? message : 'Strategy generation failed. Check the backend logs and Ollama connection.'}));
           return;
         }
+      } else if (req.method === 'POST' && showdown) {
+        if (BigInt(showdown[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
+        const claim = await read(config.core, 'claim_status', ['--id', showdown[1]]);
+        if (!claim) { res.writeHead(404).end(JSON.stringify({error:'claim not found'})); return; }
+        if (claim.status !== 'Live' || !/^\d+$/.test(String(claim.expires)) || BigInt(claim.expires) <= BigInt(Math.floor(Date.now() / 1000))) { res.writeHead(409).end(JSON.stringify({error:'claim is not live'})); return; }
+        if (showdownActive) { res.writeHead(429).end(JSON.stringify({error:'A showdown is already running; try again shortly'})); return; }
+        showdownActive = true;
+        res.writeHead(200, {'Content-Type':'text/event-stream; charset=utf-8', 'Cache-Control':'no-store'});
+        let disconnected = false;
+        res.on('close', () => { disconnected = true; });
+        const emit = event => { if (!res.destroyed) res.write('data: ' + JSON.stringify(event) + '\n\n'); };
+        const simulate = path => { if (disconnected) throw new Error('Disconnected'); return read(config.core, 'preview', ['--id', showdown[1], '--path', JSON.stringify(path)]); };
+        const run = async (attacker, seed, candidates) => {
+          const total = 5;
+          emit({attacker,type:'started',completed:0,total});
+          try {
+            const result = await randomSearch(claim, simulate, {seed,calls:total,candidates,measureTiming:true,onProgress:progress => { if (disconnected) throw new Error('Disconnected'); emit({attacker,type:'progress',...progress}); }});
+            emit({attacker,type:result.best ? 'finished' : 'error',completed:total,total,...result,...(!result.best ? {error:'All previews failed; result unknown.'} : {})});
+          } catch { emit({attacker,type:'error',completed:0,total,error:'Search failed; result unknown.'}); }
+        };
+        const candidates = [1, .75, .5, .25, .125].map(fraction => {
+          const step = Math.floor(claim.step_cap * fraction);
+          return [-step, step, ...Array(Math.max(0, Math.min(8, claim.params.path_len) - 2)).fill(0)];
+        });
+        const cloud = async () => {
+          const attacker = 'cloud', total = 1, started = Date.now();
+          emit({attacker,type:'started',completed:0,total});
+          let completed = 0, best = null, first_break_call = null, time_to_first_break_ms = null;
+          try {
+            const result = await attack(claim, async path => {
+              if (completed >= total) throw new Error('Cloud preview budget exhausted');
+              completed++;
+              try {
+                const trace = await simulate(path);
+                if (!trace || !Number.isInteger(trace.max_drawdown_bps)) throw new Error('Invalid preview response');
+                best = {path,drawdown_bps:trace.max_drawdown_bps};
+                if (trace.max_drawdown_bps > claim.params.limit_bps) { first_break_call = 1; time_to_first_break_ms = Date.now() - started; }
+                emit({attacker,type:'progress',completed,total,best,first_break_call,time_to_first_break_ms});
+                return trace;
+              } catch (error) { emit({attacker,type:'progress',completed,total,failed_simulations:1}); throw error; }
+            });
+            if (!best) throw new Error('No successful preview');
+            emit({attacker,type:'finished',completed,total,best,first_break_call,time_to_first_break_ms,refutation_found:first_break_call !== null,model_attempts:result.model_attempts});
+          } catch { emit({attacker,type:'error',completed,total,error:'Cloud attacker or preview failed; result unknown. Try the structured or random searches.'}); }
+        };
+        try { await Promise.all([run('random-42',42,[]),run('random-1729',1729,[]),run('random-65537',65537,[]),run('structured',42,candidates),cloud()]); }
+        finally { showdownActive = false; if (!res.destroyed) res.end(); }
+        return;
       } else if (req.method === 'POST' && llmSearch) {
         if (BigInt(llmSearch[1]) > 18446744073709551615n) { res.writeHead(400).end(JSON.stringify({error:'invalid claim ID'})); return; }
         const claim = await read(config.core, 'claim_status', ['--id', llmSearch[1]]);

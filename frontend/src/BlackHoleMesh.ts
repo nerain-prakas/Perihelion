@@ -3,6 +3,8 @@ import * as THREE from 'three';
 export interface BlackHoleHandle {
   mesh: THREE.Mesh;
   update: (time: number) => void;
+  setThreat: (value: number, delta: number) => void;
+  flash: () => void;
 }
 
 /**
@@ -24,6 +26,8 @@ export function createBlackHole(options?: {
     uTime: {value: 0},
     uBoundRadius: {value: boundRadius},
     uTilt: {value: new THREE.Vector2(tiltX, tiltZ)},
+    uThreat: {value: 0},
+    uFlash: {value: 0},
   };
 
   const material = new THREE.ShaderMaterial({
@@ -49,6 +53,8 @@ export function createBlackHole(options?: {
       uniform float uTime;
       uniform float uBoundRadius;
       uniform vec2 uTilt;
+      uniform float uThreat;
+      uniform float uFlash;
 
       varying vec3 vLocalPos;
       varying vec3 vLocalCam;
@@ -193,7 +199,7 @@ export function createBlackHole(options?: {
               float doppler = clamp(1.0 + 0.46 * dot(rayDir, velDir), 0.48, 1.65);
 
               float temp = 1.0 - smoothstep(diskInner, diskOuter * 0.85, dr);
-              vec3 localCol = blackbody(temp) * density * innerEdge * outerEdge * doppler * 2.4;
+              vec3 localCol = blackbody(temp) * density * innerEdge * outerEdge * doppler * (2.4 + uThreat * 0.8);
 
               float localAlpha = clamp(density * innerEdge * outerEdge * 0.94, 0.0, 0.96);
               accumCol += (1.0 - accumAlpha) * localCol;
@@ -217,6 +223,13 @@ export function createBlackHole(options?: {
           // crossed luminous disk material before it was captured.
           gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
         } else {
+          // An expanding, short-lived ring is confined to uncaptured rays so
+          // the event horizon remains opaque black throughout the impact.
+          float impactRadius = length(cross(ro, rd));
+          float waveRadius = 1.5 + (1.0 - uFlash) * 3.3;
+          float wave = exp(-pow((impactRadius - waveRadius) * 8.0, 2.0)) * uFlash;
+          accumCol += vec3(1.0, 0.48, 0.16) * wave * 1.4;
+          accumAlpha = max(accumAlpha, wave * 0.55);
           if (accumAlpha < 0.01) discard;
           gl_FragColor = vec4(accumCol, clamp(accumAlpha, 0.0, 1.0));
         }
@@ -229,10 +242,21 @@ export function createBlackHole(options?: {
     mesh.layers.enable(1);
   }
 
+  let flash = 0;
+  let lastTime: number | undefined;
   return {
     mesh,
     update(time: number) {
       uniforms.uTime.value = time;
+      const delta = lastTime === undefined ? 0 : THREE.MathUtils.clamp(time - lastTime, 0, 0.1);
+      lastTime = time;
+      flash = Math.max(0, flash - delta * 1.4);
+      uniforms.uFlash.value = flash;
     },
+    setThreat(value: number, delta: number) {
+      const target = Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : 0;
+      uniforms.uThreat.value = THREE.MathUtils.damp(uniforms.uThreat.value, target, 3, Math.max(0, delta));
+    },
+    flash() { flash = 1; },
   };
 }

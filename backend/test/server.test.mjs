@@ -46,3 +46,48 @@ test('cloud attacker reports safe model errors without exposing unexpected error
   message = 'private upstream data';
   assert.deepEqual(await (await request()).json(), {error:'Cloud attacker or Testnet preview failed'});
 });
+
+
+test('showdown streams actual previews for five lanes and keeps cloud failure unknown', async t => {
+  let previews = 0, active = 0, maximum = 0;
+  const server = createServer(async (_id, method) => {
+    if (method === 'claim_status') return {status:'Live',expires:'4102444800',step_cap:300,params:{path_len:8,limit_bps:100}};
+    if (method === 'preview') { active++; maximum = Math.max(maximum, active); await new Promise(resolve => setTimeout(resolve, 2)); active--; previews++; return {max_drawdown_bps:101}; }
+    throw Error('unexpected method');
+  }, undefined, async () => { throw Error('secret cloud failure'); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/claims/2/showdown`, {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const events = (await response.text()).trim().split('\n\n').map(line => JSON.parse(line.slice(6)));
+  assert.equal(previews, 20); assert.ok(maximum <= 4);
+  for (const id of ['random-42','random-1729','random-65537','structured']) {
+    const lane = events.filter(event => event.attacker === id);
+    assert.equal(lane[0].type, 'started');
+    assert.deepEqual(lane.filter(event => event.type === 'progress').map(event => event.completed), [1,2,3,4,5]);
+    assert.equal(lane.at(-1).type, 'finished');
+    assert.equal(lane.at(-1).first_break_call, 1);
+  }
+  const cloud = events.filter(event => event.attacker === 'cloud');
+  assert.equal(cloud.at(-1).type, 'error'); assert.match(cloud.at(-1).error, /unknown/);
+  assert.doesNotMatch(JSON.stringify(cloud), /secret/);
+});
+
+
+test('showdown enforces one cloud preview and reports a failed attempt', async t => {
+  let cloudCalls = 0;
+  const server = createServer(async (_id, method) => {
+    if (method === 'claim_status') return {status:'Live',expires:'4102444800',step_cap:300,params:{path_len:8,limit_bps:100}};
+    return {max_drawdown_bps:101};
+  }, undefined, async (_claim, preview) => {
+    await preview([0]); cloudCalls++;
+    await preview([0]); cloudCalls++;
+    return {};
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/claims/2/showdown`, {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const cloud = (await response.text()).trim().split('\n\n').map(line => JSON.parse(line.slice(6))).filter(event => event.attacker === 'cloud');
+  assert.equal(cloudCalls, 1);
+  assert.deepEqual(cloud.map(event => event.type), ['started','progress','error']);
+  assert.equal(cloud.at(-1).completed, 1);
+});

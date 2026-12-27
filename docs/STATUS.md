@@ -1,5 +1,13 @@
 # Project status
 
+## Local showdown and bounty design update (December 27)
+
+The local claims interface now includes a read-only attacker showdown and a visual threat response driven by observed preview drawdown relative to the claim limit. Tests exercise lane progress, cloud failure handling and threat calculation. The showdown scene has not been tested in a live browser. No new live Testnet showdown or transaction was performed for this update.
+
+A local Chrome landing-page benchmark at a 1920×1080 viewport and approximately emulated DPR 1 recorded 748 frames during a six-second scroll, with 142.9 fps median and 13.9 ms p95 frame time. The renderer's internal canvas was 2381×1350, so this is not an exact DPR-1 renderer comparison; the hardware was unspecified. It does not measure the showdown scene.
+
+The proposed bounty mechanism is design only: see [Core V2 bounty design](CORE_V2_BOUNTY_DESIGN.md). The frozen core contracts are unchanged. Local verification passed 24 backend tests, two frontend threat tests and 14 Rust workspace tests; two Wasm-dependent Rust tests were ignored. The frontend production build passed with a warning about chunks larger than 500 kB. These checks do not establish live service behavior or frame rate.
+
 ## Live attacker comparison retest (December 27)
 
 After the earlier cloud preview error, the attacker was updated to check the final compounded-price drift against the claim envelope and ask the model for one correction if its first path is invalid. The exact cause of the earlier error was not established. On the deployed update, the live claim 4 comparison completed: random baseline seeds 42, 1729 and 65537 produced maximum drawdowns of 117, 119 and 120 bps across five previews each; structured search produced 114 bps across five previews; the cloud proposal produced 60 bps after two model attempts and one contract preview. The limit was 100 bps. The cloud result did not refute the claim and was weaker in this one unequal-budget sample. No transaction was submitted by the evaluation. The rolling [live report](../eval/results/live-latest.json) replaces the prior report. All 22 backend tests passed before deployment; free provider availability and output quality can vary.

@@ -1,5 +1,7 @@
 import Duel from '../Duel';
 import HallScene from '../HallScene';
+import ShowdownBlackHole from '../ShowdownBlackHole';
+import {showdownThreat} from '../showdownThreat.mjs';
 import {describeCondition, toContractStrategy, type Draft} from '../claimStrategy';
 import {accountFunds, claimClient, connectWallet, friendbot, xlm} from '../claimWallet';
 import type {DuelRun} from './duel';
@@ -22,6 +24,7 @@ type CommitQuote = {
   transaction?:CommitTransaction; fee?:bigint; resource?:bigint;
   instructions?:number; readBytes?:number; writeBytes?:number;
 };
+type RaceEvent = {attacker:string; type:'started'|'progress'|'finished'|'error'; completed:number; total:number; failed_simulations?:number; best?:{path:number[]; drawdown_bps:number} | null; first_break_call?:number | null; time_to_first_break_ms?:number | null; error?:string};
 type Search = {source:string; calls:number; failed_simulations:number; best:null | {path:number[]; drawdown_bps:number}; refutation_found:boolean};
 async function json<T>(url:string):Promise<T> {
   const response = await fetch(url);
@@ -37,6 +40,17 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const [claimId, setClaimId] = useState(() => new URLSearchParams(location.search).get('id') ?? '0');
   const [claim, setClaim] = useState<Claim | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
+  const [race, setRace] = useState<Record<string, RaceEvent>>({});
+  const [racing, setRacing] = useState(false);
+  const raceAbort = useRef<AbortController | null>(null);
+  const observedClaim = useRef<{id:string; status:string} | null>(null);
+  useEffect(() => {
+    if (!claim) return;
+    const previous = observedClaim.current;
+    if (previous?.id === claimId && previous.status === 'Live' && claim.status === 'Refuted') window.dispatchEvent(new CustomEvent('perihelion:refute'));
+    observedClaim.current = {id:claimId, status:claim.status};
+  }, [claim, claimId]);
+  useEffect(() => () => { raceAbort.current?.abort(); window.dispatchEvent(new CustomEvent('perihelion:threat', {detail:{threat:0}})); }, []);
   const [description, setDescription] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [challenging, setChallenging] = useState(false);
@@ -55,6 +69,12 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const [calibration, setCalibration] = useState<{draft:Draft; cap:number; window:number; gap:boolean; latest:number}>();
   const [adversarial, setAdversarial] = useState('');
   const expired = !!claim && claim.status === 'Live' && Number(claim.expires)*1000 <= Date.now();
+  const raceIds = ['random-42','random-1729','random-65537','structured','cloud'];
+  const raceLabel = (id:string) => id.startsWith('random-') ? `Random seed ${id.slice(7)}` : id === 'structured' ? 'Structured challenger' : 'Cloud attacker';
+  const raceComplete = raceIds.every(id => race[id]?.type === 'finished' && !race[id]?.failed_simulations);
+  const raceLeader = raceIds.map(id => race[id]).filter((item): item is RaceEvent & {best:NonNullable<RaceEvent['best']>} => !!item?.best)
+    .sort((a,b) => b.best.drawdown_bps - a.best.drawdown_bps)[0];
+
 
   async function act(action:() => Promise<void>) {
     setBusy(true);
@@ -133,6 +153,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
     finally { setSigning(false); }
     const hash = sent.sendTransactionResponse?.hash;
     if (!hash || sent.getTransactionResponse?.status !== 'SUCCESS') throw Error('Testnet did not confirm this transaction.');
+    if (action === 'refute') { window.dispatchEvent(new CustomEvent('perihelion:refute')); observedClaim.current = {id:claimId, status:'Refuted'}; }
     setReceipt(action === 'commit' ? {hash, message:'Claim committed', id:String(sent.result)}
       : {hash, message:action === 'refute' ? (claim?.author === wallet ? 'Claim self-refuted · stake returned' : `Claim refuted at ${sent.result} bps · payout sent`) : 'Expired claim settled'});
     if (action !== 'commit') await loadClaim();
@@ -153,10 +174,37 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   }, [page, hallStart]);
   async function loadClaim() {
     setReadingClaim(true);
+    raceAbort.current?.abort(); setRace({}); window.dispatchEvent(new CustomEvent('perihelion:threat', {detail:{threat:0}}));
     setError(''); setClaim(null); setSearch(null);
     try { setClaim(await json<Claim>(`/api/claims/${encodeURIComponent(claimId)}`)); }
     catch { setError('Claim could not be loaded. Check the ID and API connection.'); }
     finally { setReadingClaim(false); }
+  }
+  async function runShowdown() {
+    if (!claim || racing) return;
+    const controller = new AbortController(); raceAbort.current = controller;
+    setRacing(true); setRace({}); setError('');
+    window.dispatchEvent(new CustomEvent('perihelion:threat', {detail:{threat:0}}));
+    try {
+      const response = await fetch(`/api/claims/${encodeURIComponent(claimId)}/showdown`, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', signal:controller.signal});
+      if (!response.ok || !response.body) throw new Error('Showdown could not start. Check that the claim is live and Testnet is available.');
+      const reader = response.body.getReader(), decoder = new TextDecoder();
+      let buffer = '', highest = 0;
+      const terminal = new Set<string>();
+      while (true) {
+        const {value, done} = await reader.read();
+        buffer += decoder.decode(value, {stream:!done});
+        const lines = buffer.split('\n'); buffer = lines.pop() || '';
+        for (const line of lines) if (line.startsWith('data: ')) {
+          const event = JSON.parse(line.slice(6)) as RaceEvent;
+          if (event.type === 'finished' || event.type === 'error') terminal.add(event.attacker);
+          setRace(previous => ({...previous,[event.attacker]:{...previous[event.attacker],...event}}));
+          if (event.best) { const next = showdownThreat(highest, event.best.drawdown_bps, claim.params.limit_bps); highest = next.highest; window.dispatchEvent(new CustomEvent('perihelion:threat', {detail:{threat:next.threat}})); }
+        }
+        if (done) { if (terminal.size !== 5) throw new Error('Showdown interrupted; incomplete results are unknown.'); break; }
+      }
+    } catch (failure) { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Showdown interrupted; incomplete results are unknown.'); }
+    finally { if (raceAbort.current === controller) { raceAbort.current = null; setRacing(false); } }
   }
   async function searchClaim(mode:'structured'|'baseline'|'cloud') {
     setError(''); setSearch(null);
@@ -286,14 +334,34 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         </>}
       </VStack>
     </section>}
-    {page === '/claims' && <section className="claim-workbench" aria-labelledby="attack-room"><VStack gap={3}><Heading level={2} id="attack-room">Inspect a claim</Heading><Text type="supporting">Read the current state from the frozen Testnet contract.</Text><HStack gap={2}><TextInput label="Claim ID" value={claimId} isDisabled={busy || readingClaim} onChange={value => {setClaimId(value);setClaim(null);setSearch(null);setAdversarial('');}}/><Button label="Load claim" isDisabled={busy || readingClaim} variant="primary" clickAction={loadClaim}/></HStack>{readingClaim && <div className="page-loader" data-page="/claims" role="status">Looking up the claim…</div>}{claim && <VStack gap={1}><Text>Status: {expired ? 'Expired · ready to settle' : claim.status}</Text>{claim.calibration_note && <Text>{claim.calibration_note}</Text>}<Text>Expires: {new Date(Number(claim.expires)*1000).toISOString()}</Text><Text>Stake: {claim.stake} stroops</Text><Text>Step cap: {claim.step_cap} bps</Text><Text>Limit: {claim.params.limit_bps} bps · {claim.params.path_len} steps</Text><HStack gap={2}>
+    {page === '/claims' && <section className="claim-workbench" aria-labelledby="attack-room"><VStack gap={3}><Heading level={2} id="attack-room">Inspect a claim</Heading><Text type="supporting">Read the current state from the frozen Testnet contract.</Text><HStack gap={2}><TextInput label="Claim ID" value={claimId} isDisabled={busy || readingClaim} onChange={value => {raceAbort.current?.abort(); setRace({}); window.dispatchEvent(new CustomEvent('perihelion:threat', {detail:{threat:0}})); setClaimId(value);setClaim(null);setSearch(null);setAdversarial('');}}/><Button label="Load claim" isDisabled={busy || readingClaim} variant="primary" clickAction={loadClaim}/></HStack>{readingClaim && <div className="page-loader" data-page="/claims" role="status">Looking up the claim…</div>}<ShowdownBlackHole/>{claim && <VStack gap={1}><Text>Status: {expired ? 'Expired · ready to settle' : claim.status}</Text>{claim.calibration_note && <Text>{claim.calibration_note}</Text>}<Text>Expires: {new Date(Number(claim.expires)*1000).toISOString()}</Text><Text>Stake: {claim.stake} stroops</Text><Text>Step cap: {claim.step_cap} bps</Text><Text>Limit: {claim.params.limit_bps} bps · {claim.params.path_len} steps</Text><HStack gap={2}>
       {claim.status === 'Live' && !expired && <>
+        <Button label={racing ? "Showdown running…" : "Run live showdown"} clickAction={runShowdown} isDisabled={busy || racing}/>
         <Button label="Run structured challenger" clickAction={() => act(() => searchClaim('structured'))} isDisabled={busy}/>
         <Button label="Run random baseline" clickAction={() => act(() => searchClaim('baseline'))} isDisabled={busy}/>
         <Button label="Run cloud attacker" clickAction={() => act(() => searchClaim('cloud'))} isDisabled={busy}/>
       </>}
       {expired && <Button label="Settle expired claim" clickAction={() => act(() => transact('settle'))} isDisabled={!wallet || busy}/>}
       </HStack>
+      {Object.keys(race).length > 0 && <section aria-label="Showdown progress" aria-live="polite">
+        <h3>Live attacker showdown</h3>
+        <p>Read-only contract previews · Random and structured: five paths each · Cloud: one proposal, up to two model attempts. Budgets differ; this is one claim, not a general comparison.</p>
+        <aside className="claim-verdict" role="status">
+          <h4>{raceComplete ? (raceLeader && raceLeader.best.drawdown_bps > claim.params.limit_bps ? 'Showdown winner' : 'No breach in tested paths') : racing ? 'Showdown in progress' : 'Showdown incomplete'}</h4>
+          {raceLeader && <p>{raceComplete ? 'Highest observed drawdown' : 'Current observed leader'}: {raceIds.filter(id => race[id]?.best?.drawdown_bps === raceLeader.best.drawdown_bps).map(raceLabel).join(' / ')} · {(raceLeader.best.drawdown_bps / 100).toFixed(2)}%{raceLeader.best.drawdown_bps > claim.params.limit_bps ? ' · breach found' : ''}</p>}
+          {!raceComplete && <p>Some lanes are pending or unavailable, so the final comparison is unknown.</p>}
+        </aside>
+        {raceIds.map(id => { const item = race[id]; return <article key={id}>
+          <h4>{raceLabel(id)}</h4>
+          <p>{!item ? 'Waiting to start' : `${item.type} · previews attempted ${item.completed}/${item.total}${item.failed_simulations ? ` · ${item.failed_simulations} failed` : ''}`}</p>
+          <progress max={item?.total ?? (id === 'cloud' ? 1 : 5)} value={item?.completed ?? 0} aria-label={`${raceLabel(id)} previews attempted`}/>
+          <p>Claim loss limit: {(claim.params.limit_bps / 100).toFixed(2)}%</p>
+          {item?.best && <p>Best drawdown {(item.best.drawdown_bps / 100).toFixed(2)}% · {item.best.drawdown_bps > claim.params.limit_bps ? 'Breach found' : 'No breach in completed paths'}</p>}
+          {item?.first_break_call != null && <p>First breach: preview {item.first_break_call} · {item.time_to_first_break_ms} ms</p>}
+          {item?.error && <p>{item.error}</p>}
+        </article>; })}
+        <p>No transaction is submitted by this showdown.</p>
+      </section>}
       {claim.status === 'SelfRefuted' && <p role="status">The author closed this claim and received the stake back. You can watch the stored refutation below.</p>}
       {claim.status === 'Refuted' && <aside className="claim-verdict" data-outcome="breach">
         <p className="verdict-source">Confirmed on Stellar Testnet</p>

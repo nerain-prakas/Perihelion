@@ -1,5 +1,5 @@
 // Reproducible baseline. Every reported drawdown comes from contract preview.
-export async function randomSearch(claim, simulate, {seed = 1, calls = 10, candidates = [], measureTiming = false} = {}) {
+export async function randomSearch(claim, simulate, {seed = 1, calls = 10, candidates = [], measureTiming = false, onProgress = () => {}} = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Number.isInteger(calls) || calls < 1 || calls > 100) throw new Error('Invalid search parameters');
   const cap = claim?.step_cap;
   const length = claim?.params?.path_len;
@@ -28,6 +28,7 @@ export async function randomSearch(claim, simulate, {seed = 1, calls = 10, candi
       }
       if (!best || trace.max_drawdown_bps > best.drawdown_bps) best = {path:candidate, drawdown_bps:trace.max_drawdown_bps};
     } catch { failed_simulations++; }
+    onProgress({completed:i + 1, total:calls, failed_simulations, best, first_break_call, time_to_first_break_ms});
   }
   return {seed, calls, failed_simulations, best, refutation_found: best !== null && best.drawdown_bps > claim.params.limit_bps, first_break_call, time_to_first_break_ms};
 }
