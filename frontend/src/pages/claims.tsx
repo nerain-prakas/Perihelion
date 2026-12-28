@@ -3,6 +3,7 @@ import HallScene from '../HallScene';
 import ShowdownBlackHole from '../ShowdownBlackHole';
 import Guide from './guide';
 import {showdownThreat} from '../showdownThreat.mjs';
+import {showdownWinner} from '../showdownWinner.mjs';
 import {describeCondition, toContractStrategy, type Draft} from '../claimStrategy';
 import {accountFunds, claimClient, connectWallet, friendbot, xlm} from '../claimWallet';
 import type {DuelRun} from './duel';
@@ -75,6 +76,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
   const raceComplete = raceIds.every(id => race[id]?.type === 'finished' && !race[id]?.failed_simulations);
   const raceLeader = raceIds.map(id => race[id]).filter((item): item is RaceEvent & {best:NonNullable<RaceEvent['best']>} => !!item?.best)
     .sort((a,b) => b.best.drawdown_bps - a.best.drawdown_bps)[0];
+  const winner = showdownWinner(raceIds.map(id => race[id]).filter(Boolean));
 
 
   async function act(action:() => Promise<void>) {
@@ -343,8 +345,9 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         <h3>Live attacker showdown</h3>
         <p>Read-only contract previews · Random and structured: five paths each · Cloud: one proposal, up to two model attempts. Budgets differ; this is one claim, not a general comparison.</p>
         <aside className="claim-verdict" role="status">
-          <h4>{raceComplete ? (raceLeader && raceLeader.best.drawdown_bps > claim.params.limit_bps ? 'Showdown winner' : 'No breach in tested paths') : racing ? 'Showdown in progress' : 'Showdown incomplete'}</h4>
-          {raceLeader && <p>{raceComplete ? 'Highest observed drawdown' : 'Current observed leader'}: {raceIds.filter(id => race[id]?.best?.drawdown_bps === raceLeader.best.drawdown_bps).map(raceLabel).join(' / ')} · {(raceLeader.best.drawdown_bps / 100).toFixed(2)}%{raceLeader.best.drawdown_bps > claim.params.limit_bps ? ' · breach found' : ''}</p>}
+          <h4>{raceComplete ? (winner.elapsed !== null ? 'Showdown winner' : raceLeader && raceLeader.best.drawdown_bps > claim.params.limit_bps ? 'Breach timing unavailable' : 'No breach in tested paths') : racing ? 'Showdown in progress' : 'Showdown incomplete'}</h4>
+          {raceComplete && winner.elapsed !== null && <p>Fastest first breach: {winner.ids.map(raceLabel).join(' / ')} · {winner.elapsed} ms</p>}
+          {raceLeader && <p>Highest observed drawdown: {raceIds.filter(id => race[id]?.best?.drawdown_bps === raceLeader.best.drawdown_bps).map(raceLabel).join(' / ')} · {(raceLeader.best.drawdown_bps / 100).toFixed(2)}%{raceLeader.best.drawdown_bps > claim.params.limit_bps ? ' · breach found' : ''}</p>}
           {!raceComplete && <p>Some lanes are pending or unavailable, so the final comparison is unknown.</p>}
         </aside>
         {raceIds.map(id => { const item = race[id]; return <article key={id}>
