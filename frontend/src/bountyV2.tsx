@@ -16,8 +16,8 @@ const nativeToken = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 const rpcUrl = 'https://soroban-testnet.stellar.org';
 type Action = 'contribute' | 'finalize' | 'claim_bounty' | 'claim_refund';
 type PoolTx = Awaited<ReturnType<PoolClient['contribute']>>;
-type Snapshot = {status:string; outcome:string; expires:bigint; state:string; total:bigint; outstanding:bigint; contribution:bigint};
-type Quote = {tx:PoolTx; action:Action; amount:bigint; fee:bigint; funds:Awaited<ReturnType<typeof accountFunds>>; id:string; wallet:string; manifest:string; time:number};
+type Snapshot = {status:string; outcome:string; expires:bigint; state:string; recipient:string | undefined; total:bigint; outstanding:bigint; contribution:bigint};
+type Quote = {tx:PoolTx; action:Action; amount:bigint; fee:bigint; funds:Awaited<ReturnType<typeof accountFunds>>; id:string; wallet:string; manifest:string; time:number; snapshot:Snapshot};
 
 async function checkWallet(wallet:string) {
   const [network, current] = await Promise.all([getNetwork(), getAddress()]);
@@ -50,7 +50,7 @@ async function inspect(deployment:BountyDeployment, wallet:string, id:bigint):Pr
   if (poolCore.result !== deployment.core || poolToken.result !== deployment.token || coreToken.result !== deployment.token || version.result !== 2) throw Error('Deployment does not match the configured V2 core and token.');
   if (!claim.result || !outcome.result) throw Error('This V2 core has no claim with that ID.');
   const [status, contribution] = await Promise.all([pool.pool_status({id}), pool.contribution({id, contributor:wallet})]);
-  return {status:claim.result.status.tag, outcome:outcome.result.tag, expires:claim.result.expires, state:status.result.state.tag, total:status.result.total, outstanding:status.result.outstanding, contribution:contribution.result};
+  return {status:claim.result.status.tag, outcome:outcome.result.tag, expires:claim.result.expires, state:status.result.state.tag, recipient:status.result.state.tag === 'Payable' || status.result.state.tag === 'Paid' ? status.result.state.values[0] : undefined, total:status.result.total, outstanding:status.result.outstanding, contribution:contribution.result};
 }
 
 /** Experimental, deliberately unmounted until a reviewed Testnet deployment is supplied. */
@@ -84,14 +84,19 @@ export default function BountyV2({deployment}:{deployment?:BountyDeployment}) {
     if (!tx.built) throw Error('Testnet did not provide a fee estimate.');
     const fee = BigInt(tx.built.fee);
     if (funds.balance < funds.reserve + funds.liabilities + value + fee) throw Error('Insufficient Testnet XLM for amount, reserve, liabilities and estimated fee.');
-    setQuote({tx, action, amount:value, fee, funds, id, wallet, manifest, time:Date.now()});
+    await checkWallet(wallet);
+    setQuote({tx, action, amount:value, fee, funds, id, wallet, manifest, time:Date.now(), snapshot:current});
   }
   async function sign() {
     if (!deployment || !quote || quote.id !== id || quote.wallet !== wallet || quote.manifest !== manifest || Date.now()-quote.time > 60000) throw Error('Estimate again before signing.');
     await checkWallet(wallet);
-    await inspect(deployment, wallet, idValue(id));
+    const current = await inspect(deployment, wallet, idValue(id));
+    if (Object.keys(current).some(key => current[key as keyof Snapshot] !== quote.snapshot[key as keyof Snapshot])) throw Error('Claim or pool changed. Estimate again.');
+    if (quote.action === 'contribute' && current.expires * 1000n <= BigInt(Date.now())) throw Error('Claim expired. Estimate again.');
     const funds = await accountFunds(wallet);
     if (funds.missing || funds.balance < funds.reserve + funds.liabilities + quote.amount + quote.fee) throw Error('Balance changed. Estimate again.');
+    if (Date.now() - quote.time > 60000) throw Error('Estimate expired. Estimate again.');
+    await checkWallet(wallet);
     setQuote(undefined);
     const sent = await quote.tx.signAndSend();
     if (sent.getTransactionResponse?.status !== 'SUCCESS') throw Error('Transaction was not confirmed successful. Check the wallet and Testnet before retrying.');
@@ -106,11 +111,11 @@ export default function BountyV2({deployment}:{deployment?:BountyDeployment}) {
       {wallet ? <Text>Wallet: {wallet}</Text> : <Button label="Connect Testnet wallet" isDisabled={busy} clickAction={() => run(async () => setWallet(await connectWallet()))}/>}
       <TextInput label="V2 claim ID" value={id} isDisabled={busy} onChange={v => {setId(v); setSnapshot(undefined); setQuote(undefined);}}/>
       <Button label="Inspect V2 claim and bounty" isDisabled={!wallet || busy} clickAction={() => run(load)}/>
-      {snapshot && snapshotKey === JSON.stringify([manifest, wallet, id]) && <><Text>Claim: {snapshot.status} · outcome: {snapshot.outcome} · expires at Unix {String(snapshot.expires)}</Text><Text>Pool: {snapshot.state} · total {xlm(snapshot.total)} XLM · outstanding {xlm(snapshot.outstanding)} XLM</Text><Text>Your contribution: {xlm(snapshot.contribution)} XLM</Text>
+      {snapshot && snapshotKey === JSON.stringify([manifest, wallet, id]) && <><Text>Claim: {snapshot.status} · outcome: {snapshot.outcome} · expires at Unix {String(snapshot.expires)}</Text><Text>Pool: {snapshot.state} · total {xlm(snapshot.total)} XLM · outstanding {xlm(snapshot.outstanding)} XLM</Text><Text>Your contribution: {xlm(snapshot.contribution)} XLM</Text>{snapshot.recipient && <Text>Bounty recipient: {snapshot.recipient}</Text>}
         <TextInput label="Contribution (XLM)" value={amount} isDisabled={busy} onChange={v => {setAmount(v); setQuote(undefined);}}/>
         {(['contribute','finalize','claim_bounty','claim_refund'] as const).map(action => <Button key={action} label={`Estimate ${action.replace('_',' ')}`} isDisabled={busy} clickAction={() => run(() => estimate(action))}/>)}
       </>}
-      {quote && quote.manifest === manifest && <><Text>Review: {quote.action.replace('_',' ')} · V2 claim {quote.id} · amount {xlm(quote.amount)} XLM</Text><Text>Balance {xlm(quote.funds.balance)} XLM · reserve {xlm(quote.funds.reserve)} XLM · liabilities {xlm(quote.funds.liabilities)} XLM · estimated fee {xlm(quote.fee)} XLM</Text><Text>This estimate expires after 60 seconds. Your wallet will ask you to approve the transaction.</Text><Button label="Approve in wallet and submit" isDisabled={busy} clickAction={() => run(sign)}/></>}
+      {quote && quote.manifest === manifest && <><Text>Review: {quote.action.replace('_',' ')} · V2 claim {quote.id} · amount {xlm(quote.amount)} XLM</Text><Text>Balance {xlm(quote.funds.balance)} XLM · reserve {xlm(quote.funds.reserve)} XLM · liabilities {xlm(quote.funds.liabilities)} XLM · estimated fee {xlm(quote.fee)} XLM</Text>{quote.action === 'claim_bounty' && <Text>The bounty is paid to {quote.snapshot.recipient}, even if another wallet submits the transaction.</Text>}<Text>This estimate expires after 60 seconds. Your wallet will ask you to approve the transaction.</Text><Button label="Approve in wallet and submit" isDisabled={busy} clickAction={() => run(sign)}/></>}
     </>}
     {message && <Text>{message}</Text>}
   </VStack></Section>;

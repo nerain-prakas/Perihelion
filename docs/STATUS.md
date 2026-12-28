@@ -1,5 +1,11 @@
 # Project status
 
+## Claim 5 settlement (December 28)
+
+The [claim 5 settlement](https://stellar.expert/explorer/testnet/tx/0f98ea6b38a87bd6858bb81258e3edb6e09ebb80eae244f4b96403240fd215b0) succeeded at ledger 6485256. Horizon records the `settle_expiry` call for claim ID 5 and a credit of 1 Testnet XLM to the author; the transaction fee was 9,604 stroops.
+
+Two additional native pool tests passed: the SDK test environment emulated restoration of an expired contributor record before refund, and rejected one token callback to the active pool without changing accounting or balances. The full pool suite passed 15 tests. Actual network restoration, fees and other callback paths remain unverified. The unmounted experimental bounty UI now rechecks quote age, wallet and pool state before signing and shows the recorded payout recipient; it has not been tested with deployed V2 contracts.
+
 ## Showdown deployment and bounty checks (December 28)
 
 The first-breach showdown winner fix is deployed on Vercel from commit `16192b9`. The frontend build and three focused tests passed. In Brave, the black hole rendered and claim controls fit a 390 × 844 viewport; reduced motion was inspected in code but not visually tested. This is not a general browser compatibility or performance claim.

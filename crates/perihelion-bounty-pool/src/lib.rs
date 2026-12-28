@@ -432,6 +432,30 @@ mod tests {
     }
 
     #[test]
+    fn expired_contribution_is_restored_for_refund_in_native_host() {
+        let (env, _, pool, token, a, b) = fixture();
+        let client = BountyPoolClient::new(&env, &pool);
+        client.contribute(&0, &a, &10);
+        client.contribute(&0, &b, &15);
+        env.ledger().set_timestamp(100);
+        client.finalize(&0);
+        let start = env.ledger().sequence();
+        env.ledger().set_sequence_number(start + 130_000);
+        client.keep_alive(&0, &Some(a.clone()));
+        env.ledger().set_sequence_number(start + EXTEND + 1);
+
+        // SDK 30 emulates automatic restoration of archived persistent entries.
+        client.claim_refund(&0, &b);
+        assert_eq!(token::Client::new(&env, &token).balance(&b), 100);
+        assert_eq!(client.pool_status(&0).outstanding, 10);
+        client.claim_refund(&0, &a);
+        assert_eq!(token::Client::new(&env, &token).balance(&a), 100);
+        assert_eq!(client.pool_status(&0).outstanding, 0);
+        assert_eq!(token::Client::new(&env, &token).balance(&pool), 0);
+        assert!(client.try_claim_refund(&0, &b).is_err());
+    }
+
+    #[test]
     fn many_contributors_refund_individually_without_dust() {
         let (env, _, _, _, _, _) = fixture();
         let admin = Address::generate(&env);
@@ -485,12 +509,21 @@ mod tests {
         pub fn set_fail(env: Env, fail: bool) {
             env.storage().instance().set(&0u32, &fail);
         }
+        pub fn set_callback(env: Env, pool: Address) {
+            env.storage().instance().set(&1u32, &pool);
+        }
+        pub fn clear_callback(env: Env) {
+            env.storage().instance().remove(&1u32);
+        }
         pub fn mint(env: Env, to: Address, amount: i128) {
             let balance: i128 = env.storage().persistent().get(&to).unwrap_or(0);
             env.storage().persistent().set(&to, &(balance + amount));
         }
         pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
             from.require_auth();
+            if let Some(pool) = env.storage().instance().get::<_, Address>(&1u32) {
+                BountyPoolClient::new(&env, &pool).pool_status(&0);
+            }
             assert!(
                 !env.storage()
                     .instance()
@@ -509,6 +542,30 @@ mod tests {
         pub fn balance(env: Env, id: Address) -> i128 {
             env.storage().persistent().get(&id).unwrap_or(0)
         }
+    }
+
+    #[test]
+    fn token_callback_reentry_rejects_contribution_without_mutation() {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(1);
+        let token = env.register(IntegrationToken, ());
+        let asset = IntegrationTokenClient::new(&env, &token);
+        let contributor = Address::generate(&env);
+        asset.mint(&contributor, &20);
+        let core = env.register(MockCore, (&token, &contributor));
+        let pool = env.register(BountyPool, (&core, &token));
+        let client = BountyPoolClient::new(&env, &pool);
+        asset.set_callback(&pool);
+        assert!(client.try_contribute(&0, &contributor, &10).is_err());
+        assert_eq!(asset.balance(&contributor), 20);
+        assert_eq!(asset.balance(&pool), 0);
+        assert_eq!(client.contribution(&0, &contributor), 0);
+        assert_eq!(client.pool_status(&0).outstanding, 0);
+        asset.clear_callback();
+        client.contribute(&0, &contributor, &10);
+        assert_eq!(asset.balance(&pool), 10);
+        assert_eq!(client.contribution(&0, &contributor), 10);
     }
 
     #[test]
