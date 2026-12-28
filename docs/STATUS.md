@@ -1,5 +1,13 @@
 # Project status
 
+## Bounty pool instance (December 28)
+
+The [pool creation transaction](https://stellar.expert/explorer/testnet/tx/e5046050315ffc8ab90006fc48ba183b22e01e99b6f69a54dad0ce97587c5ee9) succeeded at ledger 6486231, with a fee of 12,666,097 stroops. Pool `CABIT4CYT5CIOUZL2NTXY3LHUX6G47VGUQW3GXCLALXDQL4V7IMSDU23` read-only getters returned the expected V2 core `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA` and Testnet native token `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`. The 15 native pool tests passed. Live V2 claims, contribution, payout and refund remain unverified, as do Testnet restoration and independent security review.
+
+## Bounty pool code upload (December 28)
+
+The approved [bounty pool Wasm upload](https://stellar.expert/explorer/testnet/tx/9093f72a0a969b5dc3e7be4b10de32270beaed33185b620c7b4aa2889a607fd4) succeeded on Testnet at ledger 6485960, with a 12,549,011-stroop fee. The on-chain code entry matches SHA-256 `1c67a03b0578924ff7125b350649cac3ed1b2751ca2d133756a8765247ecd6fe`. The pool instance and live bounty flows remain unverified; uploading code alone does not make bounty actions available.
+
 ## V2 core instance (December 28)
 
 The [V2 core instance creation](https://stellar.expert/explorer/testnet/tx/1b9d6a3635d8e846e9b6fac40dee96e2181aed2a42ecefd455b32ecdf39b2a5b) succeeded on Testnet at ledger 6485765, with a 56,843-stroop fee. The derived new contract ID is `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`; a read-only call returned version 2. The existing core remains unchanged. No bounty pool instance or live bounty proof has been created.

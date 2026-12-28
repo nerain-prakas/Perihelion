@@ -53,7 +53,7 @@ async function inspect(deployment:BountyDeployment, wallet:string, id:bigint):Pr
   return {status:claim.result.status.tag, outcome:outcome.result.tag, expires:claim.result.expires, state:status.result.state.tag, recipient:status.result.state.tag === 'Payable' || status.result.state.tag === 'Paid' ? status.result.state.values[0] : undefined, total:status.result.total, outstanding:status.result.outstanding, contribution:contribution.result};
 }
 
-/** Experimental, deliberately unmounted until a reviewed Testnet deployment is supplied. */
+/** Experimental Testnet pool. V2 claim IDs are separate from the existing website claims. */
 export default function BountyV2({deployment}:{deployment?:BountyDeployment}) {
   const [wallet, setWallet] = useState('');
   const [id, setId] = useState('');
@@ -107,6 +107,7 @@ export default function BountyV2({deployment}:{deployment?:BountyDeployment}) {
   return <Section><VStack gap={3}>
     <Heading level={2}>Experimental V2 bounty · Testnet</Heading>
     {!deployment ? <Text>No reviewed V2 deployment is configured. Bounty actions are disabled.</Text> : <>
+      <Text>This experimental pool has not completed live payout and refund testing or independent security review. Use Testnet XLM only. V2 claim IDs are separate from the existing claims above; the website does not yet create V2 claims.</Text>
       <Text>V2 core: {deployment.core}</Text><Text>Bounty pool: {deployment.pool}</Text><Text>Token: {deployment.token}</Text>
       {wallet ? <Text>Wallet: {wallet}</Text> : <Button label="Connect Testnet wallet" isDisabled={busy} clickAction={() => run(async () => setWallet(await connectWallet()))}/>}
       <TextInput label="V2 claim ID" value={id} isDisabled={busy} onChange={v => {setId(v); setSnapshot(undefined); setQuote(undefined);}}/>

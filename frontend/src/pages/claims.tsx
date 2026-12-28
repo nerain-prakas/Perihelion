@@ -2,6 +2,7 @@ import Duel from '../Duel';
 import HallScene from '../HallScene';
 import ShowdownBlackHole from '../ShowdownBlackHole';
 import Guide from './guide';
+import BountyV2 from '../bountyV2';
 import {showdownThreat} from '../showdownThreat.mjs';
 import {showdownWinner} from '../showdownWinner.mjs';
 import {describeCondition, toContractStrategy, type Draft} from '../claimStrategy';
@@ -398,6 +399,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
         {wallet === claim?.author && <Text>Your wallet authored this claim. Submitting from it returns the stake. Connect a different Testnet account to claim the challenger payout.</Text>}
         <Button label={wallet === claim?.author ? 'Sign and return own stake' : 'Sign and submit this path'} isDisabled={!wallet || busy || expired} clickAction={() => act(() => transact('refute'))}/>
       </>}</section>}{claim && <Duel key={`${claimId}:${JSON.stringify(search?.best?.path ?? claim.path ?? [])}`} id={claimId} path={search?.best?.path ?? (claim.path?.length ? claim.path : Array(claim.params.path_len).fill(0))} limit={claim.params.limit_bps} cap={claim.step_cap} autoPlay={!!search?.best}/>}</VStack></section>}
+    {page === '/claims' && <BountyV2 deployment={{core:'CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA',pool:'CABIT4CYT5CIOUZL2NTXY3LHUX6G47VGUQW3GXCLALXDQL4V7IMSDU23',token:'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC'}}/>}
     {receipt && <section className="transaction-receipt" role="status">
       <p>Confirmed on Stellar Testnet</p>
       <h2 ref={receiptHeading} tabIndex={-1}>{receipt.message}{receipt.id !== undefined && ` · #${receipt.id}`}</h2>

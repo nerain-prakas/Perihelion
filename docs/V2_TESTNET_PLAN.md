@@ -1,6 +1,6 @@
 # V2 Testnet deployment and bounty proof plan
 
-**Status: V2 core code and instance deployed on Testnet; bounty pool and live bounty proof remain outstanding.** Explicit approval is required at the moment of each deployment, transaction or Testnet XLM expenditure. This plan does not authorize any of them. The existing frozen core, its Wasm and ABI remain untouched.
+**Status: V2 core and bounty pool deployed on Testnet; live bounty proof remains outstanding.** Explicit approval is required at the moment of each deployment, transaction or Testnet XLM expenditure. This plan does not authorize any of them. The existing frozen core, its Wasm and ABI remain untouched.
 
 ## Proposed configuration
 
@@ -11,7 +11,7 @@
 | Token | Testnet native XLM SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`. |
 | Treasury | User selected existing Testnet account `GAAKW3ZZDCYZJCO2GPA2S2WUYJKWRRZH4A6CPIRRFZZ7SXNUXIN7DTAB` (ending TAB). It may also be the author, so reconcile its treasury credit separately from its stake return and transaction fees. |
 | V2 core | `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`. Constructor `(recorder, token, treasury, window)` with values above and `window = 144`; read-only `version()` returned 2. |
-| Bounty pool | **New contract ID: not created.** Constructor `(core, token)` using the newly deployed V2 core ID and the native SAC above. It checks core version 2 and token compatibility. |
+| Bounty pool | `CABIT4CYT5CIOUZL2NTXY3LHUX6G47VGUQW3GXCLALXDQL4V7IMSDU23`; read-only getters returned the V2 core and native SAC above. |
 | Existing W=144 core | `CCWEW4GFUQRR5YT3X2NPPC64O4IADEJEW7Y46GMQWZXKZCPHL3J7YQRE`; reference only, not the V2 core and not to be redeployed or modified. |
 
 Record exact built Wasm paths, hashes, sizes, CLI version, deployment source, network and new IDs before using them. Confirm the artifacts and cross-contract tests and resource matrix against the final source; consult [REVIEW_PACKET.md](REVIEW_PACKET.md) for outstanding limitations. These contracts are not independently reviewed or audited.
@@ -36,4 +36,6 @@ For each transaction record exact hash, ledger, source, charged fee, relevant co
 
 ## Evidence to fill after authorized execution
 
-Core code upload [transaction](https://stellar.expert/explorer/testnet/tx/29bad50657f592871851af5ff1d3133aee3958dd8748dc9533fbeff73f7d6d7d): ledger 6485693, fee 32,647,790 stroops; local Wasm hash `62f8bb61b7561e568fe7a7de5c7413d3e8889518291b9f0051fb79a3e8a5ec59`. The approved [instance creation](https://stellar.expert/explorer/testnet/tx/1b9d6a3635d8e846e9b6fac40dee96e2181aed2a42ecefd455b32ecdf39b2a5b) succeeded at ledger 6485765 with a fee of 56,843 stroops. The resulting core ID is `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`; a read-only `version()` call returned 2. The pool has not been deployed, and live V2 claim, bounty payout and refund proof has not been run.
+Core code upload [transaction](https://stellar.expert/explorer/testnet/tx/29bad50657f592871851af5ff1d3133aee3958dd8748dc9533fbeff73f7d6d7d): ledger 6485693, fee 32,647,790 stroops; local Wasm hash `62f8bb61b7561e568fe7a7de5c7413d3e8889518291b9f0051fb79a3e8a5ec59`. The approved [instance creation](https://stellar.expert/explorer/testnet/tx/1b9d6a3635d8e846e9b6fac40dee96e2181aed2a42ecefd455b32ecdf39b2a5b) succeeded at ledger 6485765 with a fee of 56,843 stroops. The resulting core ID is `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`; a read-only `version()` call returned 2. Live V2 claim, bounty payout and refund proof has not been run.
+
+The [pool code upload](https://stellar.expert/explorer/testnet/tx/9093f72a0a969b5dc3e7be4b10de32270beaed33185b620c7b4aa2889a607fd4) succeeded at ledger 6485960, with a fee of 12,549,011 stroops; the on-chain code hash is `1c67a03b0578924ff7125b350649cac3ed1b2751ca2d133756a8765247ecd6fe`. The [pool instance creation](https://stellar.expert/explorer/testnet/tx/e5046050315ffc8ab90006fc48ba183b22e01e99b6f69a54dad0ce97587c5ee9) succeeded at ledger 6486231, with a fee of 12,666,097 stroops. Live V2 bounty transactions remain outstanding.
