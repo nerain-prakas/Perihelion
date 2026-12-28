@@ -218,9 +218,9 @@ fn run(c: &Claim, path: &Vec<i32>) -> engine::Replay {
     engine::replay(&strategy(&c.strategy), &envelope(c), &w, &p).expect("invalid replay")
 }
 
-#[contract]
+#[cfg_attr(not(all(target_family = "wasm", feature = "types-only")), contract)]
 pub struct PerihelionCoreV2;
-#[contractimpl]
+#[cfg_attr(not(all(target_family = "wasm", feature = "types-only")), contractimpl)]
 impl PerihelionCoreV2 {
     pub fn __constructor(
         env: Env,
@@ -881,7 +881,7 @@ mod tests {
         exercise(false, false, true, 0, 0, false);
     }
     #[test]
-    #[ignore = "build core Wasm first: stellar contract build"]
+    #[ignore = "build core Wasm first: stellar contract build --package perihelion-core-v2"]
     fn wasm_money_path_resources() {
         for kind in 0..3 {
             for window in [1, 20] {

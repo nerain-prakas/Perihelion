@@ -72,6 +72,12 @@ impl BountyPool {
         env.storage().instance().set(&Key::Token, &token);
         instance(&env);
     }
+    pub fn core(env: Env) -> Address {
+        env.storage().instance().get(&Key::Core).unwrap()
+    }
+    pub fn token(env: Env) -> Address {
+        env.storage().instance().get(&Key::Token).unwrap()
+    }
     pub fn contribute(env: Env, id: u64, contributor: Address, amount: i128) {
         contributor.require_auth();
         assert!(amount > 0);
@@ -269,6 +275,33 @@ mod tests {
         (env, core, pool, token, a, b)
     }
     #[test]
+    fn configured_addresses_are_readable() {
+        let (env, core, pool, token, _, _) = fixture();
+        let client = BountyPoolClient::new(&env, &pool);
+        assert_eq!(client.core(), core);
+        assert_eq!(client.token(), token);
+    }
+
+    #[test]
+    fn unknown_claim_cannot_accept_funds_or_finalize() {
+        let (env, _, pool, token, contributor, _) = fixture();
+        let client = BountyPoolClient::new(&env, &pool);
+        let asset = token::Client::new(&env, &token);
+        assert!(client.try_contribute(&1, &contributor, &10).is_err());
+        assert!(client.try_finalize(&1).is_err());
+        assert!(client.try_claim_bounty(&1).is_err());
+        assert!(client.try_claim_refund(&1, &contributor).is_err());
+        assert!(client.try_keep_alive(&1, &None).is_err());
+        assert_eq!(asset.balance(&contributor), 100);
+        assert_eq!(asset.balance(&pool), 0);
+        assert_eq!(client.contribution(&1, &contributor), 0);
+        let status = client.pool_status(&1);
+        assert_eq!(status.state, PoolState::Open);
+        assert_eq!(status.total, 0);
+        assert_eq!(status.outstanding, 0);
+    }
+
+    #[test]
     fn winner_gets_aggregated_pool_once() {
         let (env, core, pool, token, a, b) = fixture();
         let winner = Address::generate(&env);
@@ -342,6 +375,93 @@ mod tests {
         assert_eq!(client.pool_status(&0).outstanding, 0);
     }
 
+    #[test]
+    #[should_panic]
+    fn rejects_core_with_different_token() {
+        let (env, core, _, _, _, _) = fixture();
+        let other = env
+            .register_stellar_asset_contract_v2(Address::generate(&env))
+            .address();
+        env.register(BountyPool, (&core, &other));
+    }
+
+    #[test]
+    fn closed_claims_and_early_refunds_are_rejected() {
+        let (env, core, pool, token, a, _) = fixture();
+        let client = BountyPoolClient::new(&env, &pool);
+        client.contribute(&0, &a, &7);
+        assert!(client.try_claim_refund(&0, &a).is_err());
+        let winner = Address::generate(&env);
+        MockCoreClient::new(&env, &core).set_outcome(&OutcomeV2::Refuted(winner));
+        assert!(client.try_contribute(&0, &a, &1).is_err());
+        assert_eq!(client.contribution(&0, &a), 7);
+        assert_eq!(token::Client::new(&env, &token).balance(&pool), 7);
+    }
+
+    #[test]
+    fn keep_alive_extends_only_the_selected_contribution() {
+        use soroban_sdk::testutils::storage::Persistent as _;
+        let (env, _, pool, _, a, b) = fixture();
+        let client = BountyPoolClient::new(&env, &pool);
+        client.contribute(&0, &a, &10);
+        client.contribute(&0, &b, &15);
+        let initial_sequence = env.ledger().sequence();
+        env.ledger().set_sequence_number(initial_sequence + 130_000);
+        let ttls = || {
+            env.as_contract(&pool, || {
+                let storage = env.storage().persistent();
+                (
+                    storage.get_ttl(&Key::Pool(0)),
+                    storage.get_ttl(&Key::Contribution(0, a.clone())),
+                    storage.get_ttl(&Key::Contribution(0, b.clone())),
+                )
+            })
+        };
+        let before = ttls();
+        assert!(before.0 < THRESHOLD && before.1 < THRESHOLD && before.2 < THRESHOLD);
+        let unknown = Address::generate(&env);
+        assert!(client.try_keep_alive(&0, &Some(unknown)).is_err());
+        assert_eq!(ttls(), before);
+        client.keep_alive(&0, &Some(a.clone()));
+        let after = ttls();
+        assert_eq!(after.0, EXTEND);
+        assert_eq!(after.1, EXTEND);
+        assert_eq!(after.2, before.2);
+        assert_eq!(client.contribution(&0, &a), 10);
+        assert_eq!(client.contribution(&0, &b), 15);
+    }
+
+    #[test]
+    fn many_contributors_refund_individually_without_dust() {
+        let (env, _, _, _, _, _) = fixture();
+        let admin = Address::generate(&env);
+        // Use a separate asset with a known administrator in this scale test.
+        let token2 = env
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let core2 = env.register(MockCore, (&token2, &admin));
+        let pool2 = env.register(BountyPool, (&core2, &token2));
+        let client2 = BountyPoolClient::new(&env, &pool2);
+        let asset2 = token::Client::new(&env, &token2);
+        let mint = token::StellarAssetClient::new(&env, &token2);
+        let mut contributors = std::vec::Vec::new();
+        for _ in 0..100 {
+            let address = Address::generate(&env);
+            mint.mint(&address, &1);
+            client2.contribute(&0, &address, &1);
+            contributors.push(address);
+        }
+        assert_eq!(client2.pool_status(&0).outstanding, 100);
+        env.ledger().set_timestamp(100);
+        client2.finalize(&0);
+        for address in contributors {
+            client2.claim_refund(&0, &address);
+            assert_eq!(asset2.balance(&address), 1);
+        }
+        assert_eq!(client2.pool_status(&0).outstanding, 0);
+        assert_eq!(asset2.balance(&pool2), 0);
+    }
+
     #[contract]
     struct IntegrationRecorder;
     #[contractimpl]
@@ -362,12 +482,22 @@ mod tests {
     struct IntegrationToken;
     #[contractimpl]
     impl IntegrationToken {
+        pub fn set_fail(env: Env, fail: bool) {
+            env.storage().instance().set(&0u32, &fail);
+        }
         pub fn mint(env: Env, to: Address, amount: i128) {
             let balance: i128 = env.storage().persistent().get(&to).unwrap_or(0);
             env.storage().persistent().set(&to, &(balance + amount));
         }
         pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
             from.require_auth();
+            assert!(
+                !env.storage()
+                    .instance()
+                    .get::<_, bool>(&0u32)
+                    .unwrap_or(false),
+                "transfer disabled"
+            );
             let from_balance: i128 = env.storage().persistent().get(&from).unwrap_or(0);
             let to_balance: i128 = env.storage().persistent().get(&to).unwrap_or(0);
             assert!(amount >= 0 && from_balance >= amount);
@@ -379,6 +509,57 @@ mod tests {
         pub fn balance(env: Env, id: Address) -> i128 {
             env.storage().persistent().get(&id).unwrap_or(0)
         }
+    }
+
+    #[test]
+    fn failed_outbound_transfers_roll_back_and_can_be_retried() {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().set_timestamp(1);
+        let token = env.register(IntegrationToken, ());
+        let asset = IntegrationTokenClient::new(&env, &token);
+        let author = Address::generate(&env);
+        let contributor = Address::generate(&env);
+        let winner = Address::generate(&env);
+        asset.mint(&contributor, &60);
+        let core = env.register(MockCore, (&token, &author));
+        let core_client = MockCoreClient::new(&env, &core);
+        let pool = env.register(BountyPool, (&core, &token));
+        let client = BountyPoolClient::new(&env, &pool);
+        client.contribute(&0, &contributor, &60);
+        core_client.set_outcome(&OutcomeV2::Refuted(winner.clone()));
+        client.finalize(&0);
+        asset.set_fail(&true);
+        assert!(client.try_claim_bounty(&0).is_err());
+        assert_eq!(
+            client.pool_status(&0).state,
+            PoolState::Payable(winner.clone())
+        );
+        assert_eq!(client.pool_status(&0).outstanding, 60);
+        assert_eq!(asset.balance(&pool), 60);
+        assert_eq!(asset.balance(&winner), 0);
+        asset.set_fail(&false);
+        client.claim_bounty(&0);
+        assert_eq!(asset.balance(&winner), 60);
+        assert_eq!(client.pool_status(&0).outstanding, 0);
+
+        let pool2 = env.register(BountyPool, (&core, &token));
+        let client2 = BountyPoolClient::new(&env, &pool2);
+        core_client.set_outcome(&OutcomeV2::Live);
+        asset.mint(&contributor, &40);
+        client2.contribute(&0, &contributor, &40);
+        core_client.set_outcome(&OutcomeV2::SelfRefuted);
+        client2.finalize(&0);
+        asset.set_fail(&true);
+        assert!(client2.try_claim_refund(&0, &contributor).is_err());
+        assert_eq!(client2.contribution(&0, &contributor), 40);
+        assert_eq!(client2.pool_status(&0).outstanding, 40);
+        assert_eq!(asset.balance(&pool2), 40);
+        asset.set_fail(&false);
+        client2.claim_refund(&0, &contributor);
+        assert_eq!(asset.balance(&contributor), 40);
+        assert_eq!(client2.contribution(&0, &contributor), 0);
+        assert_eq!(client2.pool_status(&0).outstanding, 0);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Core V2 and bounty pool — design for review
 
-**Status: proposal only.** No implementation, upgrade, deployment, or migration is authorized by this document. The Phase 2 interface in [ABI.md](ABI.md) remains frozen. The proposals below require team review and a separately approved implementation and deployment.
+**Status: local implementation under review.** Separate V2 core and bounty-pool crates implement part of this proposal; this document describes the intended design, not a guarantee that every item is implemented or verified. See [the review packet](REVIEW_PACKET.md) for implementation limitations and [the Testnet plan](V2_TESTNET_PLAN.md) for the unexecuted deployment sequence. The Phase 2 interface in [ABI.md](ABI.md) remains frozen. No V2 deployment or migration has been performed.
 
 ## Goal and boundary
 

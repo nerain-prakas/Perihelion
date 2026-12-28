@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-perihelion-core-v2 = { path = "../perihelion-core-v2" }
+perihelion-core-v2 = { path = "../perihelion-core-v2", features = ["types-only"] }
 soroban-sdk = { version = "30", features = ["alloc"] }
 
 [dev-dependencies]
