@@ -1,5 +1,13 @@
 # Project status
 
+## V2 core instance (December 28)
+
+The [V2 core instance creation](https://stellar.expert/explorer/testnet/tx/1b9d6a3635d8e846e9b6fac40dee96e2181aed2a42ecefd455b32ecdf39b2a5b) succeeded on Testnet at ledger 6485765, with a 56,843-stroop fee. The derived new contract ID is `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`; a read-only call returned version 2. The existing core remains unchanged. No bounty pool instance or live bounty proof has been created.
+
+## V2 core code upload (December 28)
+
+With wallet approval, the [V2 core Wasm upload](https://stellar.expert/explorer/testnet/tx/29bad50657f592871851af5ff1d3133aee3958dd8748dc9533fbeff73f7d6d7d) succeeded on Stellar Testnet at ledger 6485693. Horizon records an `UploadContractWasm` operation and a fee of 32,647,790 stroops (3.264779 XLM). The uploaded artifact's local SHA-256 is `62f8bb61b7561e568fe7a7de5c7413d3e8889518291b9f0051fb79a3e8a5ec59`. This uploads code only; no V2 core instance or pool was created and the existing core remains unchanged. Live V2 payout and refund proof has not been run.
+
 ## Claim 5 settlement (December 28)
 
 The [claim 5 settlement](https://stellar.expert/explorer/testnet/tx/0f98ea6b38a87bd6858bb81258e3edb6e09ebb80eae244f4b96403240fd215b0) succeeded at ledger 6485256. Horizon records the `settle_expiry` call for claim ID 5 and a credit of 1 Testnet XLM to the author; the transaction fee was 9,604 stroops.

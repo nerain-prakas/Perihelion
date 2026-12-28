@@ -14,6 +14,8 @@
 
 > **Current implementation:** The W=144 Testnet deployment has completed browser-signed claim creation, separate-account refutation and payout, and expiry settlement using Varial. The browser also ran the structured challenger, random baseline and cloud attacker on a live claim; see [docs/G4_CHECKLIST.md](docs/G4_CHECKLIST.md) and [docs/STATUS.md](docs/STATUS.md). The Cloudflare-scheduled keeper, rolling history and alert emails have been observed working. Free hosting and model providers can be unavailable; this is not a production-readiness or uptime guarantee.
 >
+> **Experimental V2:** A separate V2 core has been deployed on Testnet, but the bounty pool has not been deployed and bounty controls are not available in the website. V2 claims, bounty payouts and refunds still require live testing and review. The website continues to use the existing core. See the [Testnet plan](docs/V2_TESTNET_PLAN.md).
+>
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
 ---
@@ -101,6 +103,15 @@ What is new in combination (see [Related work](#16-related-work-and-novelty) for
 The break is a real insight: *your strategy bleeds fees in a sideways market.*
 
 ## 5. How it works
+
+To try the current Testnet flow, open the [website guide](https://perihelion-two.vercel.app/docs), then:
+
+1. In the Strategy arena, choose or write a strategy and run a wallet-free simulation.
+2. Connect a funded Stellar Testnet wallet, review the claim preview and network fee, and approve the claim in your wallet.
+3. Open Testnet claims, load the claim ID and run a challenger or the showdown. These are simulations; submitting a valid refutation requires a separate wallet approval.
+4. If the claim expires without a successful refutation, sign a settlement transaction to return the author's stake. Testnet network fees apply to signed transactions.
+
+The separate experimental V2 core is not yet connected to this website flow, and bounty contributions and payouts are not yet available.
 
 ```mermaid
 sequenceDiagram

@@ -1,6 +1,6 @@
 # V2 Testnet deployment and bounty proof plan
 
-**Status: prepared only. Deployment, signing, Testnet transactions and live bounty proof: not run.** Explicit approval is required at the moment of each deployment, transaction or Testnet XLM expenditure. This plan does not authorize any of them. The existing frozen core, its Wasm and ABI remain untouched.
+**Status: V2 core code and instance deployed on Testnet; bounty pool and live bounty proof remain outstanding.** Explicit approval is required at the moment of each deployment, transaction or Testnet XLM expenditure. This plan does not authorize any of them. The existing frozen core, its Wasm and ABI remain untouched.
 
 ## Proposed configuration
 
@@ -10,7 +10,7 @@
 | Recorder | Existing real recorder `CCFLMKHYV7EVT7Q5FUCOHOTQQ4W6PZP37PZURQ54HYU6KA6SRPYGTS2S`, documented in [STATUS.md](STATUS.md). Verify its identity, freshness and latest 144 observations before use. |
 | Token | Testnet native XLM SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`. |
 | Treasury | User selected existing Testnet account `GAAKW3ZZDCYZJCO2GPA2S2WUYJKWRRZH4A6CPIRRFZZ7SXNUXIN7DTAB` (ending TAB). It may also be the author, so reconcile its treasury credit separately from its stake return and transaction fees. |
-| V2 core | **New contract ID: not created.** Constructor `(recorder, token, treasury, window)` with values above and `window = 144`. |
+| V2 core | `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`. Constructor `(recorder, token, treasury, window)` with values above and `window = 144`; read-only `version()` returned 2. |
 | Bounty pool | **New contract ID: not created.** Constructor `(core, token)` using the newly deployed V2 core ID and the native SAC above. It checks core version 2 and token compatibility. |
 | Existing W=144 core | `CCWEW4GFUQRR5YT3X2NPPC64O4IADEJEW7Y46GMQWZXKZCPHL3J7YQRE`; reference only, not the V2 core and not to be redeployed or modified. |
 
@@ -36,4 +36,4 @@ For each transaction record exact hash, ledger, source, charged fee, relevant co
 
 ## Evidence to fill after authorized execution
 
-New core ID / pool ID: **not created**. Artifact hashes: **not recorded**. Deploy, claim, contribution, refutation, finalize, bounty payout, survived settlement and refund transaction hashes, ledgers and fees: **not run / not recorded**. Live bounty proof: **not run**.
+Core code upload [transaction](https://stellar.expert/explorer/testnet/tx/29bad50657f592871851af5ff1d3133aee3958dd8748dc9533fbeff73f7d6d7d): ledger 6485693, fee 32,647,790 stroops; local Wasm hash `62f8bb61b7561e568fe7a7de5c7413d3e8889518291b9f0051fb79a3e8a5ec59`. The approved [instance creation](https://stellar.expert/explorer/testnet/tx/1b9d6a3635d8e846e9b6fac40dee96e2181aed2a42ecefd455b32ecdf39b2a5b) succeeded at ledger 6485765 with a fee of 56,843 stroops. The resulting core ID is `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA`; a read-only `version()` call returned 2. The pool has not been deployed, and live V2 claim, bounty payout and refund proof has not been run.
