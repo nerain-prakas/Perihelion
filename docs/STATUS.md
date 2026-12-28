@@ -1,5 +1,17 @@
 # Project status
 
+## V2 live refutation (December 28)
+
+The [V2 claim 0 refutation](https://stellar.expert/explorer/testnet/tx/ee07eda456419d714e1bb252079710428714c129d8ba7bf1092d5091eae279b5) succeeded at ledger 6486767; the fee was 86,812 stroops. The core recorded `Refuted` with the distinct challenger account ending IKS. Horizon effects show 0.95 XLM credited to the challenger and 0.05 XLM credited to the selected treasury. Finalizing the separate pool and paying the 0.1 XLM bounty remain outstanding.
+
+## First V2 bounty contribution (December 28)
+
+The [0.1 XLM contribution](https://stellar.expert/explorer/testnet/tx/ca85f26dbefe2d54b257eaf16f0080485c0726c60d0e8c801e01ccc39bddac20) to V2 claim 0 succeeded at ledger 6486646, with a 269,654-stroop fee. Pool status returned Open with 1,000,000 stroops total and outstanding. A separate read-only preview of a valid 24-step path returned 156 bps drawdown against the 100-bps claim limit; no V2 refutation or bounty payout is yet confirmed.
+
+## First V2 Testnet claim (December 28)
+
+The approved [V2 claim transaction](https://stellar.expert/explorer/testnet/tx/f9a3ea356515e89e9409af5c004d0022d800aafb247de1fec6ad30c9ad0afa4d) succeeded at ledger 6486477 with a fee of 33,769,932 stroops. Claim 0 was read back as Live, with a 10,000,000-stroop stake, a 100-bps limit and expiry at 2026-12-28 12:07:26 UTC. Read-only calls to the V2 pool returned Open, total zero and outstanding zero for this claim. No live contribution, payout or refund has been verified yet.
+
 ## Bounty pool instance (December 28)
 
 The [pool creation transaction](https://stellar.expert/explorer/testnet/tx/e5046050315ffc8ab90006fc48ba183b22e01e99b6f69a54dad0ce97587c5ee9) succeeded at ledger 6486231, with a fee of 12,666,097 stroops. Pool `CABIT4CYT5CIOUZL2NTXY3LHUX6G47VGUQW3GXCLALXDQL4V7IMSDU23` read-only getters returned the expected V2 core `CA6QBYMHHJSYKKNJX7JGMSYLYK6HBOUOYQEABROQDMX6DMLJPHEUABWA` and Testnet native token `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`. The 15 native pool tests passed. Live V2 claims, contribution, payout and refund remain unverified, as do Testnet restoration and independent security review.

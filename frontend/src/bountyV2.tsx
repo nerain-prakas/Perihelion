@@ -14,6 +14,15 @@ import {Section} from '@astryxdesign/core/Section';
 export type BountyDeployment = Readonly<{core:string; pool:string; token:string}>;
 const nativeToken = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 const rpcUrl = 'https://soroban-testnet.stellar.org';
+async function retryAccountRead<T>(operation:()=>Promise<T>):Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      if (attempt >= 2 || !(error instanceof Error) || !error.message.startsWith('Account not found:')) throw error;
+      await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+    }
+  }
+}
 type Action = 'contribute' | 'finalize' | 'claim_bounty' | 'claim_refund';
 type PoolTx = Awaited<ReturnType<PoolClient['contribute']>>;
 type Snapshot = {status:string; outcome:string; expires:bigint; state:string; recipient:string | undefined; total:bigint; outstanding:bigint; contribution:bigint};
@@ -46,10 +55,10 @@ async function inspect(deployment:BountyDeployment, wallet:string, id:bigint):Pr
   if (deployment.token !== nativeToken) throw Error('Only the Testnet native XLM token is supported.');
   await checkWallet(wallet);
   const {core, pool} = clients(deployment, wallet);
-  const [poolCore, poolToken, coreToken, version, claim, outcome] = await Promise.all([pool.core(), pool.token(), core.token(), core.version(), core.claim_status({id}), core.outcome({id})]);
+  const [poolCore, poolToken, coreToken, version, claim, outcome] = await Promise.all([retryAccountRead(() => pool.core()), retryAccountRead(() => pool.token()), retryAccountRead(() => core.token()), retryAccountRead(() => core.version()), retryAccountRead(() => core.claim_status({id})), retryAccountRead(() => core.outcome({id}))]);
   if (poolCore.result !== deployment.core || poolToken.result !== deployment.token || coreToken.result !== deployment.token || version.result !== 2) throw Error('Deployment does not match the configured V2 core and token.');
   if (!claim.result || !outcome.result) throw Error('This V2 core has no claim with that ID.');
-  const [status, contribution] = await Promise.all([pool.pool_status({id}), pool.contribution({id, contributor:wallet})]);
+  const [status, contribution] = await Promise.all([retryAccountRead(() => pool.pool_status({id})), retryAccountRead(() => pool.contribution({id, contributor:wallet}))]);
   return {status:claim.result.status.tag, outcome:outcome.result.tag, expires:claim.result.expires, state:status.result.state.tag, recipient:status.result.state.tag === 'Payable' || status.result.state.tag === 'Paid' ? status.result.state.values[0] : undefined, total:status.result.total, outstanding:status.result.outstanding, contribution:contribution.result};
 }
 
@@ -80,7 +89,7 @@ export default function BountyV2({deployment}:{deployment?:BountyDeployment}) {
     const funds = await accountFunds(wallet);
     if (funds.missing) throw Error('Fund your Testnet wallet before estimating.');
     const {pool} = clients(deployment, wallet);
-    const tx = action === 'contribute' ? await pool.contribute({id:claimId, contributor:wallet, amount:value}) : action === 'finalize' ? await pool.finalize({id:claimId}) : action === 'claim_bounty' ? await pool.claim_bounty({id:claimId}) : await pool.claim_refund({id:claimId, contributor:wallet});
+    const tx = await retryAccountRead(() => action === 'contribute' ? pool.contribute({id:claimId, contributor:wallet, amount:value}) : action === 'finalize' ? pool.finalize({id:claimId}) : action === 'claim_bounty' ? pool.claim_bounty({id:claimId}) : pool.claim_refund({id:claimId, contributor:wallet}));
     if (!tx.built) throw Error('Testnet did not provide a fee estimate.');
     const fee = BigInt(tx.built.fee);
     if (funds.balance < funds.reserve + funds.liabilities + value + fee) throw Error('Insufficient Testnet XLM for amount, reserve, liabilities and estimated fee.');
