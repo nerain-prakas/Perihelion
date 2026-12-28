@@ -1,6 +1,7 @@
 import Duel from '../Duel';
 import HallScene from '../HallScene';
 import ShowdownBlackHole from '../ShowdownBlackHole';
+import Guide from './guide';
 import {showdownThreat} from '../showdownThreat.mjs';
 import {describeCondition, toContractStrategy, type Draft} from '../claimStrategy';
 import {accountFunds, claimClient, connectWallet, friendbot, xlm} from '../claimWallet';
@@ -282,12 +283,7 @@ export default function Page({page}:{page:'/arena' | '/market' | '/claims' | '/h
       </article>) : <p>No refuted claims in this range.</p>)}
       <div className="sample-strategies"><Button label="Previous" isDisabled={hallStart === 0 || hallLoading} clickAction={() => setHallStart(Math.max(0, hallStart - 20))}/><Text>Claim IDs {hallStart}–{hallStart + 19}</Text><Button label="Next" isDisabled={hallLoading} clickAction={() => setHallStart(hallStart + 20)}/></div>
     </section>}
-    {page === '/docs' && <section className="strategy-panel">
-      <h2>Reading a duel</h2>
-      <p>The challenger starts with 20 recorded market ticks. A seeded baseline and a structured challenger each test 20 simulated price paths. The duel plays the path with the highest drawdown.</p>
-      <p>Drawdown measures how far equity fell from its prior peak. The first tick above the declared limit is the breach. The rule listed there is the first rule that matched on that tick.</p>
-      <a className="arena-link" href="/arena">Try a strategy</a>
-    </section>}
+    {page === '/docs' && <Guide/>}
     {(page === '/arena' || page === '/claims') && <section className="workspace-wallet">
       {wallet ? <Text>Connected to Testnet · {wallet.slice(0, 3)}…{wallet.slice(-3)}</Text> :
         <Button label="Connect Stellar wallet" isDisabled={busy} clickAction={() => act(async () => setWallet(await connectWallet()))}/>}
