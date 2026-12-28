@@ -1,5 +1,11 @@
 # Project status
 
+## Verified V2 bounty payout (December 28)
+
+V2 claim 0 completed a Testnet contribution, refutation, pool finalization and bounty payout. The [finalization](https://stellar.expert/explorer/testnet/tx/27b052aecf5ab2749a3f51c4eb2c33bd5a9c1f5955e413d0b9b24ae99be2bf85) succeeded at ledger 6486977 with an 18,012-stroop fee. The [bounty payout](https://stellar.expert/explorer/testnet/tx/d79bf42380004dcaf677282deeb54b4876834440cb558befa4d964b3b129d519) succeeded at ledger 6487276 with a 7,642-stroop fee; Horizon shows 0.1 Testnet XLM credited to the recorded challenger. The pool returned `Paid` with zero outstanding. The contributor and challenger were the same Testnet account in this test. A live refund, network storage restoration, independent security review and website V2 claim creation remain outstanding. This is not a production-readiness claim.
+
+The entries below are a chronological record; references to uncompleted work describe the state at that time.
+
 ## V2 live refutation (December 28)
 
 The [V2 claim 0 refutation](https://stellar.expert/explorer/testnet/tx/ee07eda456419d714e1bb252079710428714c129d8ba7bf1092d5091eae279b5) succeeded at ledger 6486767; the fee was 86,812 stroops. The core recorded `Refuted` with the distinct challenger account ending IKS. Horizon effects show 0.95 XLM credited to the challenger and 0.05 XLM credited to the selected treasury. Finalizing the separate pool and paying the 0.1 XLM bounty remain outstanding.

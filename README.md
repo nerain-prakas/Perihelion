@@ -14,7 +14,7 @@
 
 > **Current implementation:** The W=144 Testnet deployment has completed browser-signed claim creation, separate-account refutation and payout, and expiry settlement using Varial. The browser also ran the structured challenger, random baseline and cloud attacker on a live claim; see [docs/G4_CHECKLIST.md](docs/G4_CHECKLIST.md) and [docs/STATUS.md](docs/STATUS.md). The Cloudflare-scheduled keeper, rolling history and alert emails have been observed working. Free hosting and model providers can be unavailable; this is not a production-readiness or uptime guarantee.
 >
-> **Experimental V2:** A separate V2 core and bounty pool have been deployed on Testnet. Experimental pool controls use separate V2 claim IDs; V2 claims, bounty payouts and refunds still require live testing and independent review. The existing website claim flow continues to use the original core. See the [Testnet plan](docs/V2_TESTNET_PLAN.md).
+> **Experimental V2:** A separate V2 core and bounty pool are deployed on Testnet. One V2 claim, contribution, refutation and bounty payout were verified on-chain; the contributor and challenger were the same Testnet account. Live refund and independent security review remain outstanding. Experimental pool controls use separate V2 claim IDs; website claim creation still uses the original core. See [status and transaction evidence](docs/STATUS.md) and the [Testnet plan](docs/V2_TESTNET_PLAN.md).
 >
 > **Testnet only. Not financial advice.** A surviving claim means "survived under a declared stress envelope", never "safe".
 
@@ -111,7 +111,7 @@ To try the current Testnet flow, open the [website guide](https://perihelion-two
 3. Open Testnet claims, load the claim ID and run a challenger or the showdown. These are simulations; submitting a valid refutation requires a separate wallet approval.
 4. If the claim expires without a successful refutation, sign a settlement transaction to return the author's stake. Testnet network fees apply to signed transactions.
 
-The separate experimental V2 pool uses different claim IDs. The current website claim creation flow targets the original core; V2 bounty payout and refund behavior still needs live Testnet verification.
+The separate experimental V2 pool uses different claim IDs. The current website claim creation flow targets the original core. One V2 bounty payout has been verified on Testnet; the refund path still needs live verification.
 
 ```mermaid
 sequenceDiagram
